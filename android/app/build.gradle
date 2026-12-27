@@ -147,6 +147,7 @@ android {
             }
         }
         release {
+            applicationIdSuffix '.test' // a test build: its own app, beside the release copy
             minifyEnabled false
             if (keystore) signingConfig signingConfigs.release
         }
