@@ -214,7 +214,7 @@ jobs:
           ccache -s
       # Pull requests do not save a cache; master and main keep reusable Linux compiler caches.
       - name: Compiler cache (save)
-        if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/test-main-1227'
         uses: actions/cache/save@v4
         with:
           path: .ccache
@@ -579,7 +579,7 @@ jobs:
         shell: pwsh
         run: ./packaging/angle.ps1
       - name: ANGLE (Windows, save)
-        if: github.ref == 'refs/heads/main' && runner.os == 'Windows' && steps.angle.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/test-main-1227' && runner.os == 'Windows' && steps.angle.outputs.cache-hit != 'true'
         continue-on-error: true # (the other Windows package may have saved it first)
         uses: actions/cache/save@v4
         with:
@@ -619,7 +619,7 @@ jobs:
           cmake --build build --config Release --parallel 4 --target gt4r gt4tool
           ccache -s
       - name: Compiler cache (save)
-        if: always() && github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
+        if: always() && github.ref == 'refs/heads/test-main-1227' && steps.ccache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: .ccache
@@ -819,13 +819,13 @@ jobs:
           GT4R_KEYSTORE="$RUNNER_TEMP/gt4r-release.jks" GT4R_KEY_ALIAS="$alias" ./gradlew --no-daemon assembleRelease -PcompilerLauncher=ccache
           ccache -s
       - name: Compiler cache (save)
-        if: always() && github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
+        if: always() && github.ref == 'refs/heads/test-main-1227' && steps.ccache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: .ccache
           key: ${{ steps.ccache.outputs.cache-primary-key }}
       - name: Gradle cache (save)
-        if: github.ref == 'refs/heads/main' && steps.gradle-cache.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/test-main-1227' && steps.gradle-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: |
@@ -973,7 +973,7 @@ jobs:
           GT4R_KEYSTORE="$RUNNER_TEMP/gt4r-release.jks" GT4R_KEY_ALIAS="$alias" ./gradlew --no-daemon assembleRelease -Pquest -PcompilerLauncher=ccache
           ccache -s
       - name: Compiler cache (save)
-        if: always() && github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
+        if: always() && github.ref == 'refs/heads/test-main-1227' && steps.ccache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: .ccache
