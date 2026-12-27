@@ -100,6 +100,15 @@ struct ModCarDef {
         float width = 1.4f;                // m
     };
     std::vector<ExhaustSpec> exhausts; // [model] exhaust: exhaust ends in glTF frame
+    // [exhaust_smoke]: smoke from the exhaust ends, whichever body they are of (race/exhaust_smoke.h); without the section none.
+    struct ExhaustSmokeSpec {
+        std::array<float, 3> color{0.06f, 0.06f, 0.06f}; // 0 .. 1
+        float amount = 1;   // how thick, 0 .. 4
+        float idle = 0.08f; // the share of it off the throttle, 0 .. 1
+        float size = 1;     // of the puffs, 0.25 .. 3
+        std::vector<std::pair<float, float>> rpm; // rpm, the share of the smoke there (0 .. 1), rising rpm; empty: the game's own
+    };
+    std::optional<ExhaustSmokeSpec> exhaust_smoke;
     std::optional<WingSpec> wing;      // [model] wing: fitted wing mount and width in glTF frame
     bool driver = true;                // [model] driver = no: no driver figure (a donor's sits wrong in some bodies)
     // The side the driver borrowed from the body car sits on in a body of the mod's own (true left): [model] driver, else

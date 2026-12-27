@@ -453,6 +453,50 @@ std::optional<ModCarDef> parse_mod_car(std::string_view text, std::string* error
                 else if (key == "kit") d.kit = v;
                 else if (key == "picture_paint") {
                 } else known = false;
+            } else if (sn == "exhaust_smoke") {
+                if (!d.exhaust_smoke) d.exhaust_smoke.emplace();
+                ModCarDef::ExhaustSmokeSpec& s = *d.exhaust_smoke;
+                const auto within = [&](float& o, double lo, double hi) {
+                    if (const auto n = num()) o = float(std::clamp(*n, lo, hi));
+                };
+                if (key == "amount") within(s.amount, 0, 4);
+                else if (key == "idle") within(s.idle, 0, 1);
+                else if (key == "size") within(s.size, 0.25, 3);
+                else if (key == "rpm") {
+                    // 1500:25 3000:80 3400:100 (rpm:percent)
+                    std::vector<std::pair<float, float>> points;
+                    bool good = true;
+                    for (std::string w : words(v)) {
+                        if (w.back() == '%') w.pop_back();
+                        const size_t c = w.find(':');
+                        const auto r = c == std::string::npos ? std::nullopt : number(w.substr(0, c));
+                        const auto t = c == std::string::npos ? std::nullopt : number(w.substr(c + 1));
+                        if (!r || !t || !(*r >= 0 && *r <= 25000)) {
+                            good = false;
+                            break;
+                        }
+                        points.push_back({float(*r), float(std::clamp(*t, 0.0, 100.0) / 100)});
+                    }
+                    if (!good || points.empty() || points.size() > 24)
+                        warn("[exhaust_smoke] rpm: up to 24 points of rpm:percent (1500:25 3000:80 3400:100), not '" + v + "'");
+                    else {
+                        std::stable_sort(points.begin(), points.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+                        s.rpm = std::move(points);
+                    }
+                }
+                else if (key == "color") {
+                    const std::string c = to_lower(v);
+                    const std::vector<std::string> ws = words(v);
+                    if (c == "black") s.color = {0.06f, 0.06f, 0.06f};
+                    else if (c == "gray" || c == "grey") s.color = {0.4f, 0.4f, 0.4f};
+                    else if (c == "white") s.color = {0.92f, 0.92f, 0.92f};
+                    else if (c.size() == 7 && c[0] == '#' && c.find_first_not_of("0123456789abcdef", 1) == std::string::npos) {
+                        const unsigned long rgb = std::strtoul(c.c_str() + 1, nullptr, 16);
+                        s.color = {float(rgb >> 16) / 255, float(rgb >> 8 & 255) / 255, float(rgb & 255) / 255};
+                    } else if (ws.size() == 3 && number(ws[0]) && number(ws[1]) && number(ws[2])) {
+                        for (size_t i = 0; i < 3; ++i) s.color[i] = float(std::clamp(*number(ws[i]), 0.0, 1.0));
+                    } else warn("[exhaust_smoke] color: black, gray, white, #RRGGBB or three numbers of 0 to 1, not '" + v + "'");
+                } else known = false;
             } else if (sn == "opponent") {
                 if (key == "races")
                     for (const std::string& w : words(v)) d.opponent_races.push_back(to_lower(w));
