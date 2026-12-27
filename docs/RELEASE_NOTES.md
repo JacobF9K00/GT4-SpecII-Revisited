@@ -1,3 +1,14 @@
+# GT4 R-Spec (next version)
+
+## Changes
+
+### Online races
+- **Replays of online races:** watch your last online race again, with every car as you saw it, then the results. Press Triangle on the results page, or choose your own name in the lobby and **Watch the last race's replay**. The lobby carries on while you watch, and a race you are ready for closes the replay and takes you to the grid
+- **Save them:** press Square on the results at the replay's end, or choose **Save the last race's replay** in the lobby. Saved races are in the **Replay Theater** and play offline. A replay takes about 155 KB per car for each minute
+- If a mod car from the race is no longer installed, the car it was made from stands in for it
+- Replays you saved before still play. **Version 1.1.1 and older cannot open replays of online races**
+- Only the race's players get a replay, not spectators. To turn recording off, set `record_replays = off` under `[online]` in `config.ini`
+
 # GT4 SpecII Revisited 1.1.1
 
 ## ⚠️ ONLINE PLAY NOW REQUIRES VERSION 1.1.1
