@@ -519,7 +519,7 @@ jobs:
         # linux-arm64-vr, for the Steam Frame and other Linux headsets and, on a screen, arm64 computers (the VR build
         # plays flat when no headset runtime answers), an AppImage (the engine's tools/release/appimage.sh); a manual
         # run may take one platform.
-        include: ${{ fromJSON(!inputs.nightly && inputs.platforms == 'windows' && '[{"os":"windows-2022","name":"windows-x64"},{"os":"windows-2022","name":"windows-x64-vr","cmake":"-DGT3R_XR=ON"}]' || !inputs.nightly && inputs.platforms == 'macos' && '[{"os":"macos-15","name":"macos-arm64"}]' || !inputs.nightly && inputs.platforms == 'linux' && '[{"os":"ubuntu-22.04","name":"linux-x86_64"},{"os":"ubuntu-22.04-arm","name":"linux-arm64-vr","cmake":"-DGT3R_XR=ON"}]' || '[{"os":"macos-15","name":"macos-arm64"},{"os":"windows-2022","name":"windows-x64"},{"os":"windows-2022","name":"windows-x64-vr","cmake":"-DGT3R_XR=ON"},{"os":"ubuntu-22.04","name":"linux-x86_64"},{"os":"ubuntu-22.04-arm","name":"linux-arm64-vr","cmake":"-DGT3R_XR=ON"}]') }}
+        include: ${{ fromJSON(!inputs.nightly && inputs.platforms == 'windows' && '[{"os":"windows-2022","name":"windows-x64"}]' || !inputs.nightly && inputs.platforms == 'macos' && '[{"os":"macos-15","name":"macos-arm64"}]' || !inputs.nightly && inputs.platforms == 'linux' && '[{"os":"ubuntu-22.04","name":"linux-x86_64"},{"os":"ubuntu-22.04-arm","name":"linux-arm64-vr","cmake":"-DGT3R_XR=ON"}]' || '[{"os":"macos-15","name":"macos-arm64"},{"os":"windows-2022","name":"windows-x64"},{"os":"windows-2022","name":"windows-x64-vr","cmake":"-DGT3R_XR=ON"},{"os":"ubuntu-22.04","name":"linux-x86_64"},{"os":"ubuntu-22.04-arm","name":"linux-arm64-vr","cmake":"-DGT3R_XR=ON"}]') }}
     runs-on: ${{ matrix.os }}
     permissions:
       contents: write     # upload to the draft release
@@ -888,7 +888,7 @@ jobs:
     needs: [nightly, draft]
     timeout-minutes: 60 # (a hung build fails instead of holding the nightly back)
     if: >-
-      !cancelled() && (needs.draft.result == 'success' || needs.draft.result == 'skipped') && needs.nightly.result != 'failure' &&
+      false && !cancelled() && (needs.draft.result == 'success' || needs.draft.result == 'skipped') && needs.nightly.result != 'failure' &&
       (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && !inputs.nightly && (inputs.platforms == 'all' || inputs.platforms == 'android')) ||
        needs.nightly.outputs.build == 'true')
     runs-on: ubuntu-24.04
