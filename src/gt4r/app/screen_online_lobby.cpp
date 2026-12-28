@@ -553,12 +553,10 @@ private:
         case kColor: {
             const std::vector<CarCatalog::Paint>* paints = paints_of(choice_.label);
             const std::string name = paints && choice_.paint < paints->size() ? (*paints)[choice_.paint].name : std::string();
-            if (choice_.garage) r = gt3r::lobby_row_of(kColor, "Color", name.empty() ? "The garage car's" : name, false, false);
-            else
-                r = gt3r::lobby_row_of(kColor, "Color",
-                                       (name.empty() ? "" : name + "  ") + std::to_string(choice_.paint + 1) + " of " +
-                                           std::to_string(paints ? paints->size() : 1),
-                                       !ready_, !ready_);
+            r = gt3r::lobby_row_of(kColor, "Color",
+                                   (name.empty() ? "" : name + "  ") + std::to_string(choice_.paint + 1) + " of " +
+                                       std::to_string(paints ? paints->size() : 1),
+                                   !ready_, !ready_);
             r.indent = 26;
             break;
         }
@@ -672,11 +670,11 @@ private:
             break;
         }
         case kColor: {
-            if (ready_ || choice_.garage || !h) return;
+            if (ready_ || !h) return;
             const std::vector<CarCatalog::Paint>* paints = paints_of(choice_.label);
             const int n = paints ? std::max(1, int(paints->size())) : 1;
             choice_.paint = u8((choice_.paint + (h > 0 ? 1 : -1) + n) % n);
-            disc_paint_ = choice_.paint;
+            if (!choice_.garage) disc_paint_ = choice_.paint; // (a garage car's: for this lobby, the garage keeps its own)
             announce();
             break;
         }
@@ -2796,8 +2794,8 @@ private:
             const std::vector<CarCatalog::Paint>* paints = paints_of(choice_.label);
             const std::string name = paints && choice_.paint < paints->size() ? (*paints)[choice_.paint].name : std::string();
             menu::LobbyRow r = face_row("Color", name.empty() ? "Color " + std::to_string(choice_.paint + 1) : name,
-                                        choice_.garage ? "A garage car keeps its color." : ready_ ? "Say you are not ready to change the color." : "Choose your car's color.");
-            r.enabled = !ready_ && !choice_.garage && paints && !paints->empty(), r.choice = choice_.paint;
+                                        ready_ ? "Say you are not ready to change the color." : choice_.garage ? "Choose your car's color here. Your garage keeps its own." : "Choose your car's color.");
+            r.enabled = !ready_ && paints && !paints->empty(), r.choice = choice_.paint;
             if (r.enabled)
                 for (const CarCatalog::Paint& p : *paints) r.choices.push_back(p.name);
             commands.push_back(std::move(r));
@@ -3232,8 +3230,9 @@ private:
             break;
         case kCColor: {
             const std::vector<CarCatalog::Paint>* paints = paints_of(choice_.label);
-            if (ready_ || choice_.garage || !paints || verb != "choose" || arg < 0 || size_t(arg) >= paints->size()) return;
-            choice_.paint = disc_paint_ = u8(arg);
+            if (ready_ || !paints || verb != "choose" || arg < 0 || size_t(arg) >= paints->size()) return;
+            choice_.paint = u8(arg);
+            if (!choice_.garage) disc_paint_ = choice_.paint; // (a garage car's: for this lobby, the garage keeps its own)
             announce();
             remember();
             break;
