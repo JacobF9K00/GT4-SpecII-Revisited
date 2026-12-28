@@ -5,8 +5,10 @@
 // closed: the game's is the one a phone types on.
 
 #include "gt4r/app/app.h"
+#include "gt4r/app/picture_check.h"
 
 #include "app/text_keyboard.h"
+#include "base/log.h"
 
 #include <SDL3/SDL_keyboard.h>
 
@@ -76,7 +78,20 @@ public:
         return r;
     }
     Result update(App& app) { return update(SDL_GetRenderWindow(app.renderer()), app.menu(), app.pointer()); }
-    void draw(Ui& ui) { keys_.draw(ui, text); }
+    void draw(Ui& ui) {
+        const Uint64 now = SDL_GetTicks();
+        if (now - drawn_ > 1000) opened_ = now, looks_ = 0;
+        drawn_ = now;
+        static constexpr Uint64 kAt[] = {100, 1000, 4000};
+        const bool check = looks_ < 3 && now - opened_ >= kAt[looks_];
+        if (check) {
+            ++looks_;
+            LOG_INFO("Picture check: keyboard for %s, width %.1f, touch %d", layout_ == Layout::Number ? "a number" : "a text", double(ui.width()), int(ui.touch()));
+            picture_check::look(ui.renderer(), "before the keyboard");
+        }
+        keys_.draw(ui, text);
+        if (check) picture_check::look(ui.renderer(), "the keyboard drawn");
+    }
 
 private:
     gt3r::TextKeyboard keys_;
@@ -84,6 +99,8 @@ private:
     Result typed_ = Result::None; // what a real keyboard's Enter or Esc said
     bool active_ = false, started_ = false;
     SDL_Window* window_ = nullptr;
+    Uint64 drawn_ = 0, opened_ = 0;
+    int looks_ = 0;
 };
 
 } // namespace gt4r
