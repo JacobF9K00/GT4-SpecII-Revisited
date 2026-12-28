@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <random>
+#include <utility>
 
 namespace gt4r {
 
@@ -25,6 +26,7 @@ namespace {
 constexpr const char* kSection = "scoreboard";
 constexpr double kStatusMs = 6000;
 double answered_ms = -1e9, told_ms = -1e9;
+std::optional<net::BestLap> failed; // take_failed()
 std::string told; // a notice of status()'s, shown from told_ms
 
 // (stock and tuned laps are kept apart on the board)
@@ -145,8 +147,11 @@ std::optional<net::BestLap> Scoreboard::candidate(App& app, const std::string& s
 
 void Scoreboard::upload(App&, net::BestLap lap) {
     LOG_INFO("Scoreboard: sending %s on %s with %s", race::format_lap_time(lap.time_ms).c_str(), lap.course.c_str(), lap.car.c_str());
+    failed.reset();
     net::time_upload().start(std::move(lap));
 }
+
+std::optional<net::BestLap> Scoreboard::take_failed() { return std::exchange(failed, std::nullopt); }
 
 void Scoreboard::poll(App& app) {
     net::TimeUpload& up = net::time_upload();
@@ -155,6 +160,7 @@ void Scoreboard::poll(App& app) {
     if (!up.take_answer()) return;
     answered_ms = gt3r::net::now_ms();
     LOG_INFO("Scoreboard: %s", status().c_str());
+    if (up.state() == net::TimeUpload::State::Failed) failed = up.lap();
     if (up.state() != net::TimeUpload::State::Saved && up.state() != net::TimeUpload::State::Held) return;
     app.config().set(kSection, sent_key(up.lap()), std::to_string(up.lap().time_ms) + " " + up.lap().name);
     app.save_config();

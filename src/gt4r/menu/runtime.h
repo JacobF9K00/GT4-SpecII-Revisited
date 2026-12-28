@@ -154,6 +154,7 @@ struct RuntimeConfig {
     std::string language = "US"; // the projects' language folder
     std::string product;          // the memory card folder's product (DiscInfo::product; empty: by the database, US or Prologue)
     FolderLister list;           // the disc's folders (the car database's)
+    bool car_database = true;    // false: none, for pages without cars or courses (reading it takes seconds with many mods)
     std::function<Bytes()> program; // the disc's program file (CORE.GT4): the name lists the scripts read through MCarData
     std::function<std::shared_ptr<const gt3r::CoreImage>()> program_image; // the same unpacked (Disc::program_image), read before `program`
     bool specii = false; // use the GT4 baseline tables while Spec II's own tables are not mapped

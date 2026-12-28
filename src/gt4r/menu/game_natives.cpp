@@ -186,6 +186,7 @@ static bool menus_can_show(std::string_view text, FileReader& read, const std::s
 }
 
 db::SpecDb* Database::get(const RuntimeConfig& config) {
+    if (!config.car_database) return nullptr;
     const std::string want = database_language(rt ? rt->language() : config.language);
     if (tried && (!db || want == asked_language)) return db.get();
     if (tried) { // (the language changed: the names again, and the showroom over the new database)

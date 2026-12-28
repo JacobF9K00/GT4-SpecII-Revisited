@@ -8584,7 +8584,14 @@ private:
 
     // The finished race's best lap: whether to send it to the online scoreboard (app/scoreboard.h), once its menus are up.
     void ask_best_lap(App& app) {
-        if (!best_lap_ || menus_->fade_cover() > 0) return;
+        if (upload_question_.open() || menus_->fade_cover() > 0) return;
+        if (!best_lap_) {
+            if (const std::optional<net::BestLap> lap = Scoreboard::take_failed())
+                upload_question_.ask("Your best lap was not uploaded",
+                                     {race::format_lap_time(lap->time_ms) + "   " + course_title(app, lap->course), "The scoreboard could not be reached.", "Check your internet connection."},
+                                     "Try again", "No", [&app, lap = *lap] { Scoreboard::upload(app, lap); });
+            return;
+        }
         const net::BestLap lap = *std::exchange(best_lap_, std::nullopt);
         if (!Scoreboard::named(app)) return Scoreboard::ask_for_name();
         if (lap.ticket.empty()) return Scoreboard::no_ticket(); // (the directory did not answer at the run's start)
