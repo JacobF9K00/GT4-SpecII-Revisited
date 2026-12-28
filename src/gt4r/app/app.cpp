@@ -30,6 +30,7 @@
 #include "formats/png_writer.h"
 #include "formats/texture_pack.h"
 #include "game/gt_save.h"
+#include "gt4r/app/picture_check.h"
 #include "platform/crash_handlers.h"
 #include "platform/file_window.h"
 #include "platform/ios_files.h"
@@ -1064,6 +1065,7 @@ SDL_AppResult App::iterate() {
         for (int n = 2; gt3r::host_path_exists(path); ++n) path = dir + "/GT4R " + stamp + " (" + std::to_string(n) + ").png";
         save_screenshot(path);
     }
+    if (picture_check::looking()) picture_check::look(renderer_, "with the touch controls");
     if (gamma_frame_) gamma_pass_->end(video_.gamma); // (after the pictures: they keep the game's own colors)
     const Uint64 render_end = SDL_GetTicksNS();
     render_scope.reset();
@@ -1088,7 +1090,16 @@ SDL_AppResult App::iterate() {
         }
         // (a page of the game's still to be loaded, in the update after this: not a black picture meanwhile, but the one before)
         const bool hold = NativePage::take_blank() && !run_.windowless;
-        if (!run_.windowless && !hold) SDL_RenderPresent(renderer_);
+        if (picture_check::looking()) {
+            picture_check::look(renderer_, hold ? "before showing (held back)" : "before showing");
+            SDL_ClearError();
+        }
+        if (!run_.windowless && !hold && !SDL_RenderPresent(renderer_)) LOG_WARN("Picture check: not shown: %s", SDL_GetError());
+        if (picture_check::looking()) {
+            if (*SDL_GetError()) LOG_INFO("Picture check: after showing: %s", SDL_GetError());
+            picture_check::done();
+        }
+        if (!run_.windowless && !hold) {}
         else if (gpu_ && !hold) free_unpresented_memory(*gpu_);
         if (gpu_ && !hold) gpu_->frame_presented(!race_logging_ || (trace_race && gpu_->timing_frames() && race_diagnostics_.sample(now)));
     }
@@ -1239,8 +1250,8 @@ SDL_AppResult App::event(const SDL_Event& e) {
         device_runner_->stop();
         return SDL_APP_SUCCESS;
     }
-    if (e.type == SDL_EVENT_WILL_ENTER_BACKGROUND) gt3r::flight_recorder::record("app", "background");
-    else if (e.type == SDL_EVENT_DID_ENTER_FOREGROUND) gt3r::flight_recorder::record("app", "foreground");
+    if (e.type == SDL_EVENT_WILL_ENTER_BACKGROUND) gt3r::flight_recorder::record("app", "background"), LOG_INFO("Picture check: the app goes to the background");
+    else if (e.type == SDL_EVENT_DID_ENTER_FOREGROUND) gt3r::flight_recorder::record("app", "foreground"), LOG_INFO("Picture check: the app is back");
     else if (e.type == SDL_EVENT_TERMINATING) gt3r::flight_recorder::record("app", "terminating");
     if (gt3r::platform::is_mobile() && (e.type == SDL_EVENT_WILL_ENTER_BACKGROUND || e.type == SDL_EVENT_DID_ENTER_FOREGROUND))
         music_.library().set_away(e.type == SDL_EVENT_WILL_ENTER_BACKGROUND);

@@ -6,6 +6,7 @@
 //
 // GT4R_SAVE_EDITOR="open=<path>", for scripted runs: that save opened at once (a card image, a save's folder).
 
+#include "base/log.h"
 #include "gt4r/app/app.h"
 #include "gt4r/app/car_icon.h"
 #include "gt4r/app/editor_popups.h"
@@ -484,7 +485,7 @@ private:
         float y = Ui::kHeight - 29 - 12 * float(Ui::wrap(message_, 600).size() - 1);
         for (const std::string& line : Ui::wrap(message_, 600)) ui.text(kListX, y, line, bad_ ? colors::kBad : colors::kGood), y += 12;
     }
-    void fail(std::string text) { message_ = std::move(text), bad_ = true; }
+    void fail(std::string text) { LOG_INFO("Picture check: the editor says: %s", text.c_str()), message_ = std::move(text), bad_ = true; }
     void done(std::string text) { message_ = std::move(text), bad_ = false; }
 
     // A path from the system's window or a file dropped on ours.
@@ -495,6 +496,7 @@ private:
         if (files_.take(path, error) && !error.empty()) return fail(error);
         if (path.empty()) path.swap(dropped_);
         if (path.empty()) return;
+        LOG_INFO("Picture check: a save was picked (%s, %zu letters)", path.rfind("content://", 0) == 0 ? "content" : "file", path.size());
         dropped_.clear();
         if (editing() && edited_) return fail("Save or leave this save first.");
         close();

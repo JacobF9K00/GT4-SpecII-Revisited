@@ -2,6 +2,7 @@
 
 #include "gt4r/app/car_picker.h"
 #include "gt4r/app/game_area.h"
+#include "gt4r/app/picture_check.h"
 #include "gt4r/app/sixtieths.h"
 #include "gt4r/audio/app_sound.h"
 #include "gt4r/menu/game_settings.h"
@@ -183,8 +184,22 @@ void RspecFace::render(App& app, Ui& ui) {
     if (menu::Project* project = menus_->project(); project && !project->has_own_image(rspec::kExitPicture) && menus_->current_page())
         if (const gt3r::Tex1::Image* sign = project->image(menus_->current_page()->name, rspec::kSignPicture)) project->add_image(rspec::kExitPicture, rspec::exit_picture(*sign));
     tracks_.clear(), hints_.clear(), ui_ = &ui, app_ = &app;
+    const auto word = [this](const char* key) {
+        const auto it = page_.view().text.find(key);
+        return it == page_.view().text.end() ? std::string() : it->second;
+    };
+    const bool check = picture_check::frame((word("page") + " " + word("place")).c_str());
     painter_->draw(*menus_, (ui.width() - 640 * kPage) / 2, kPage);
     ui_ = nullptr;
+    if (check) {
+        const auto rows = page_.view().lists.find("rows");
+        LOG_INFO("Picture check: the script's page %s, %zu rows, cover %.2f, width %.1f, %d ms since its last update", menus_->current_page() ? menus_->current_page()->name.c_str() : "none",
+                 rows == page_.view().lists.end() ? size_t(0) : rows->second->size(), double(menus_->fade_cover()), double(ui.width()), int(SDL_GetTicks() - updated_));
+        if (picture_check::look(ui.renderer(), "the page drawn") < 24) {
+            const auto& log = menus_->log();
+            for (size_t i = log.size() > 14 ? log.size() - 14 : 0; i < log.size(); ++i) LOG_INFO("Picture check: script: %s", log[i].c_str());
+        }
+    }
     if (const float cover = menus_->fade_cover(); cover > 0) ui.fill(0, 0, ui.width(), float(Ui::kHeight), Color{0, 0, 0, u8(std::clamp(cover, 0.0f, 1.0f) * 255.0f)});
 }
 
