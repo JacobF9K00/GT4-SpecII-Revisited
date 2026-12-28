@@ -35,7 +35,7 @@ empty this file for the version after it. The [notes for us](#notes-for-us-not-f
 
 ### Known, not fixed
 
-- **Android:** some players see a black screen in the save editor. It draws on a virtual phone; a `gt4r.log` from an affected phone is needed
+- **Android:** some players see a black screen in the save editor, when a name or a number is typed: the keyboard was on a page of its own. It now lies over the save editor's page, as in Settings, Quick race, the Event creator and the car picker. Not confirmed on an affected phone yet
 
 ### Little or not tested
 

@@ -1678,7 +1678,7 @@ public:
     NativeCarPicker(App& app, std::shared_ptr<CarCatalog> cars, CarPickerOptions options, std::function<void(const PickedCar&)> chosen)
         : cars_(cars), options_(options), chosen_(chosen), picker_(app, std::move(cars), std::move(options), std::move(chosen)) {}
 
-    bool follows_aspect() const override { return NativePage::on() && !field_.keyboard_open(); }
+    bool follows_aspect() const override { return NativePage::on(); }
     bool holds_dynamic_resolution() const override { return NativePage::on(); }
     void on_event(App&, const SDL_Event& e) override { field_.event(e); }
 
@@ -1732,11 +1732,8 @@ public:
     }
 
     void render(App& app, gt3r::Ui& ui) override {
-        if (field_.keyboard_open()) {
-            page_header(app, ui, options_.title, "Find a car");
-            return field_.draw(ui);
-        }
         native_.render(app, ui);
+        if (field_.keyboard_open()) field_.draw(ui); // (the page in view behind it)
     }
 
 private:

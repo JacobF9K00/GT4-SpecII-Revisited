@@ -191,13 +191,13 @@ public:
         script_from_env();
     }
 
-    bool follows_aspect() const override { return NativePage::on() && !name_field_.keyboard_open(); }
+    bool follows_aspect() const override { return NativePage::on(); }
     bool holds_dynamic_resolution() const override { return NativePage::on(); }
 
     void update(App& app, double dt) override {
         NativePage::ready(app);
         if (name_field_.active()) {
-            if (NativePage::on() && !name_field_.keyboard_open()) native_.update(app, dt, look(pages_.back()), pages_.back().rows, false);
+            if (NativePage::on()) native_.update(app, dt, look(pages_.back()), pages_.back().rows, false);
             return edit(app);
         }
         if (!error_.empty() && app.menu().pressed(PadButton::Cross)) error_.clear();
@@ -241,7 +241,8 @@ public:
         Page& p = pages_.back();
         build(p);
         if (name_field_.keyboard_open()) {
-            page_header(app, ui, "QUICK RACE", "Save the custom race");
+            if (NativePage::on()) native_.render(app, ui); // (in view behind the keyboard)
+            else page_header(app, ui, "QUICK RACE", "Save the custom race");
             return name_field_.draw(ui);
         }
         if (NativePage::on()) return native_.render(app, ui);

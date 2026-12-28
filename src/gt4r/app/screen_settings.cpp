@@ -191,7 +191,8 @@ public:
 
     void render(App& app, Ui& ui) override {
         if (name_field_.keyboard_open()) {
-            page_header(app, ui, "SETTINGS", "The camera's name");
+            if (native()) native_.render(app, ui); // (in view behind the keyboard)
+            else page_header(app, ui, "SETTINGS", "The camera's name");
             return name_field_.draw(ui);
         }
         if (native()) {
@@ -230,8 +231,7 @@ private:
 
     // ---- On the game's own page (app/rspec_face.h) ----
 
-    // (the on-screen keyboard of a name is the app's, on its own page)
-    bool native() const { return NativePage::on() && !name_field_.keyboard_open(); }
+    bool native() const { return NativePage::on(); }
     // The page goes on while something else takes the keys.
     void still(App& app, double dt) {
         if (!native()) return;

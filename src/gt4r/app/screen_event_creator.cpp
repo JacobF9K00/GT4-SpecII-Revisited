@@ -149,13 +149,13 @@ public:
         flush();
     }
 
-    bool follows_aspect() const override { return NativePage::on() && !field_.keyboard_open(); }
+    bool follows_aspect() const override { return NativePage::on(); }
     bool holds_dynamic_resolution() const override { return NativePage::on(); }
 
     void update(App& app, double dt) override {
         NativePage::ready(app);
         if (typing_ != Typing::None) {
-            if (NativePage::on() && !field_.keyboard_open()) native_.update(app, dt, look(pages_.back()), pages_.back().rows, false);
+            if (NativePage::on()) native_.update(app, dt, look(pages_.back()), pages_.back().rows, false);
             return edit_text(app);
         }
         take_files(app);
@@ -181,7 +181,8 @@ public:
         PageState& p = pages_.back();
         build(p);
         if (field_.keyboard_open()) {
-            page_header(app, ui, "EVENT CREATOR", typing_label_);
+            if (NativePage::on()) native_.render(app, ui); // (in view behind the keyboard)
+            else page_header(app, ui, "EVENT CREATOR", typing_label_);
             return field_.draw(ui);
         }
         if (NativePage::on()) return native_.render(app, ui);
