@@ -495,7 +495,6 @@ struct RaceHud::Impl {
         }
         if (s.show_time) {
             const float ty = s.driver_view || !s.touch_controls.empty() ? 84.0f : 16.0f; // (under the car's mirror and the touch controls' top row)
-            fill({262, ty, 116, 25}, 16, 20, 28, o * 0.78f);
             draw_text(font("hn_20R", 110), 320, ty + 19, kCentered, kGt7White, o,
                       race::format_lap_time(s.lap_ms >= 0 ? s.lap_ms : s.total_ms));
             // Best and last lap (a long race's: the race's time), small dark rows under the map; above an online race's list of players.
@@ -628,23 +627,27 @@ struct RaceHud::Impl {
         return (a + b + std::hypot(a, b)) / 2;
     }
     void gt7_dial(const HudState& s, float cx, float cy, float radius, float value, float min, float max,
-                  float a0, float a1, float step, bool red_ring, float red_from, const char* unit, int divide) {
+                  float a0, float a1, float step, float red_from, const char* unit, int divide) {
         const float o = s.opacity;
         auto dir = [](float degrees) { return SDL_FPoint{std::cos(degrees * kPi / 180), std::sin(degrees * kPi / 180)}; };
         auto angle_of = [&](float v) { return a0 + 90 + (a1 - a0) * (v - min) / (max - min); };
-        // The arc: white for the speedometer, a full red ring for the tachometer.
+        // A part of the ring, from one value to another between two radii.
         std::vector<SDL_Vertex> v;
-        const int steps = 72;
-        for (int i = 0; i < steps; ++i) {
-            const float f0 = float(i) / steps, f1 = float(i + 1) / steps;
-            const float val = min + (max - min) * f0;
-            const bool red = red_ring || val >= red_from;
-            const u8 r = red ? 232 : 245, g = red ? 0 : 246, b = red ? 18 : 248;
-            const SDL_FPoint d0 = dir(angle_of(val)), d1 = dir(angle_of(min + (max - min) * f1));
-            const float r0 = radius - 2.5f, r1 = radius;
-            const SDL_Vertex q[4] = {vertex(cx + d0.x * r0, cy + d0.y * r0, r, g, b, o), vertex(cx + d0.x * r1, cy + d0.y * r1, r, g, b, o),
-                                     vertex(cx + d1.x * r1, cy + d1.y * r1, r, g, b, o), vertex(cx + d1.x * r0, cy + d1.y * r0, r, g, b, o)};
-            v.insert(v.end(), {q[0], q[1], q[2], q[0], q[2], q[3]});
+        auto band = [&](float from, float to, float r0, float r1, u8 r, u8 g, u8 b, float alpha) {
+            const int steps = std::max(2, int(std::ceil(72 * (to - from) / (max - min))));
+            for (int i = 0; i < steps; ++i) {
+                const SDL_FPoint d0 = dir(angle_of(from + (to - from) * float(i) / float(steps))), d1 = dir(angle_of(from + (to - from) * float(i + 1) / float(steps)));
+                const SDL_Vertex q[4] = {vertex(cx + d0.x * r0, cy + d0.y * r0, r, g, b, alpha), vertex(cx + d0.x * r1, cy + d0.y * r1, r, g, b, alpha),
+                                         vertex(cx + d1.x * r1, cy + d1.y * r1, r, g, b, alpha), vertex(cx + d1.x * r0, cy + d1.y * r0, r, g, b, alpha)};
+                v.insert(v.end(), {q[0], q[1], q[2], q[0], q[2], q[3]});
+            }
+        };
+        // The ring is white up to the red line and red from there, over a red zone as wide as the original rev counter's.
+        const float red = std::clamp(red_from, min, max);
+        if (red > min) band(min, red, radius - 2.5f, radius, 245, 246, 248, o);
+        if (red < max) {
+            band(red, max, radius * 0.6833f, radius - 2.5f, 200, 0, 12, o * 0.6f);
+            band(red, max, radius - 2.5f, radius, 232, 0, 18, o);
         }
         triangles(v);
         const FontSpec numbers = font("hm_16", 100, 1);
@@ -687,10 +690,9 @@ struct RaceHud::Impl {
         const int steps = std::clamp(int(s.top_speed * 1.1f / 22.2222f) + 1, 2, 4);
         if (const race::DialFace* f = race::pick_face(speed_faces, float(steps) * (mph ? 50.0f : 80.0f)))
             gt7_dial(s, 186, 416, 62, std::fabs(s.speed) * unit, f->min, f->max, 56, 276,
-                     f->max >= 240 ? 40.0f : 20.0f, false, 1e30f, mph ? "mph" : "km/h", 1);
-        if (const race::DialFace* f = race::pick_face(rev_faces, s.rev_dial))
-            gt7_dial(s, 454, 416, 62, s.rpm, f->min, f->max, 84, 304,
-                     f->max >= 12000 ? 2000.0f : 1000.0f, true, s.red_line, "x1000 rpm", 1000);
+                     f->max >= 240 ? 40.0f : 20.0f, 1e30f, mph ? "mph" : "km/h", 1);
+        const float revs = race::rev_counter_end(s.rev_dial);
+        gt7_dial(s, 454, 416, 62, s.rpm, 0, revs, 84, 304, revs >= 12000 ? 2000.0f : 1000.0f, s.red_line, "x1000 rpm", 1000);
         needle_set = true;
         draw_tires(s, {0, 26, 456, 40, 68, 4, 1}); // (tied to the left: clear of the touch controls)
         gt7_fuel(s);
@@ -772,9 +774,8 @@ struct RaceHud::Impl {
         const float unit = mph ? 2.2369363f : 3.6f;
         const int steps = std::clamp(int(s.top_speed * 1.1f / 22.2222f) + 1, 2, 4); // (as the driver's panel picks its face)
         const race::DialFace* speed_face = race::pick_face(speed_faces, float(steps) * (mph ? 50.0f : 80.0f));
-        const race::DialFace* rev_face = race::pick_face(rev_faces, s.rev_dial);
         set(V::Speed, std::fabs(s.speed) * unit), set(V::SpeedMax, speed_face ? speed_face->max : s.top_speed * 1.1f * unit);
-        set(V::Rpm, s.rpm), set(V::RedLine, s.red_line), set(V::RpmMax, rev_face ? rev_face->max : s.rev_dial);
+        set(V::Rpm, s.rpm), set(V::RedLine, s.red_line), set(V::RpmMax, race::rev_counter_end(s.rev_dial));
         set(V::Revs, race::rev_bar_fraction(s.rpm, s.red_line));
         set(V::Gear, float(s.gear)), set(V::SuggestedGear, s.suggested_gear > 0 && s.suggested_gear != s.gear ? float(s.suggested_gear) : 0);
         set(V::Throttle, s.throttle), set(V::Brake, s.brake), set(V::Clutch, s.clutch), set(V::Steering, s.steering.value_or(0));

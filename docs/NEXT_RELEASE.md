@@ -13,6 +13,10 @@ empty this file for the version after it. The [notes for us](#notes-for-us-not-f
 ### Mods
 - **HUD mods:** a mod can bring its own race display, with its own layout, pictures and colors. Pick it in **Settings > Display > Race display**. The [modding guide](MODDING.md#mod-huds) explains how to make one, and there is an [example to start from](examples/club-racer-hud)
 
+### Fixes
+- **GT7-style display:** the lap time has no dark box, the tachometer ends near each car's own top revs instead of at 18,000, and its redline shows as on the original tachometer
+- **Original tachometer:** the needle and red zone sit at the right numbers in Spec II for cars whose dial starts at 1 or 2
+
 <!-- POST: end -->
 
 ---
