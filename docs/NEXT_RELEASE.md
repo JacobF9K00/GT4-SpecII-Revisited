@@ -35,7 +35,7 @@ empty this file for the version after it. The [notes for us](#notes-for-us-not-f
 
 ### Known, not fixed
 
-- **Android:** some players see a black screen in the save editor, when a name or a number is typed: the keyboard was on a page of its own. It now lies over the save editor's page, as in Settings, Quick race, the Event creator and the car picker. Not confirmed on an affected phone yet
+- **Android:** some players see a black screen in the save editor, when a name or a number is typed: the keyboard was on a black page of its own, and many phones drew nothing of the keyboard itself, wherever the app opens one (its clip began above the screen, which phones' Vulkan drivers do not take). It is drawn now, over the page it was opened from, in the save editor, Settings, Quick race, the Event creator and the car picker. Not confirmed on an affected phone yet
 
 ### Little or not tested
 

@@ -351,8 +351,8 @@ private:
     // scissor is in whole lines (menu::scissor; ❓ Prologue's is not read and kept as it is).
     void set_clip(const Rect& r) {
         const SDL_FRect f = to_screen(fonts_.count("hn_14") ? menu::scissor(r) : r);
-        const int x0 = int(std::lround(f.x)), y0 = int(std::lround(f.y));
-        const SDL_Rect c{x0, y0, int(std::lround(f.x + f.w)) - x0, int(std::lround(f.y + f.h)) - y0};
+        const menu::ScreenClip s = menu::screen_clip(f.x, f.y, f.w, f.h);
+        const SDL_Rect c{s.x, s.y, s.w, s.h};
         SDL_SetRenderClipRect(r_, &c);
     }
 
