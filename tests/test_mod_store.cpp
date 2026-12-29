@@ -272,7 +272,7 @@ TEST(store_match_finds_mods_installed_by_hand) {
     // The same car and version but another content, a higher version, or none: nothing is claimed.
     for (const char* version : {"1.1", "2.0", ""}) {
         m = one({"m3", "", "BMW M3", version, "own", {"m3"}});
-        CHECK(m && m->fit == Fit::Unsure);
+        CHECK(m && m->fit == Fit::Unsure && m->record.version == version && m->record.id == 10);
     }
     // Without cars the folder's and the mod's names have to agree.
     CHECK(one({"m3_wheels", "", "BMW M3 rims", "1.0", "old", {}})->fit == Fit::Older);

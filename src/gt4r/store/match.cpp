@@ -205,8 +205,11 @@ std::map<std::string, Match> match_folders(const std::vector<Mod>& mods, const s
             same = !f.version.empty() && !newer_version(mod->version, f.version) && !newer_version(f.version, mod->version);
         }
         if (!mod) continue;
+        // (what is shown is the version of the copy here, unless it is the site's)
         const bool older = !f.version.empty() && (newer_version(there, f.version) || newer_version(mod->version, f.version));
-        out[f.id] = {record(*mod, older ? 0 : mod->id), older ? Match::Fit::Older : same ? Match::Fit::Same : Match::Fit::Unsure};
+        Match m{record(*mod, older ? 0 : mod->id), older ? Match::Fit::Older : same ? Match::Fit::Same : Match::Fit::Unsure};
+        if (m.fit != Match::Fit::Same) m.record.version = f.version;
+        out[f.id] = std::move(m);
     }
     return out;
 }
