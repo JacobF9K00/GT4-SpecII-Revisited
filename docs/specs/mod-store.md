@@ -58,7 +58,7 @@ checksum, and the version the folder's own `mod.ini` had. It goes away with the 
 - Installing over a folder that did not come from the same mod asks first.
 - When a new version's folder has another name, the old folder is removed after the new one is in.
 - Nothing is ever downloaded or updated without the player's choice. The notice is the store's tile in the R-Spec Menu, which reads
-  "2 updates", and the row in Settings > Mods.
+  "Mod store: 2 updates", and the row in Settings > Mods.
 
 ## Checks
 

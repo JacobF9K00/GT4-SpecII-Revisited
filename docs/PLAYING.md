@@ -806,7 +806,7 @@ game. It needs an internet connection. The mods are made by players and are not 
   installed when the store or the R-Spec Menu is open, never during a race. Large ones ask first, and need about twice their size
   in free space.
 - **Updates:** the game remembers what the store installed. When there are newer versions, the store's tile in the R-Spec Menu says so
-  ("2 updates"). The Installed tab lists them: update one with Square, or all at once. Nothing is updated without you, and your old
+  ("Mod store: 2 updates"). The Installed tab lists them: update one with Square, or all at once. Nothing is updated without you, and your old
   version stays until the new one is downloaded and checked. **Look for updates at the start** turns the check off.
 - **Mods you installed by hand** are listed, but their version on the site is not known. Install one from the store to have it
   followed: it asks before it replaces yours.
