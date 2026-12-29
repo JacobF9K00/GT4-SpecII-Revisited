@@ -221,7 +221,7 @@ private:
                 if (t.action != item.action) continue;
                 menu::LobbyRow& r = groups[t.group].emplace_back();
                 // (the store's word on the tile itself: that there are updates is seen without going there)
-                r.label = item.action == 34 && !item.note.empty() ? item.note : item.label, r.image = t.icon, r.state = t.width;
+                r.label = item.action == 34 && !item.note.empty() ? (item.note[0] <= '9' ? "Mod store: " : "") + item.note : item.label, r.image = t.icon, r.state = t.width;
                 r.note = (item.note.empty() ? std::string() : item.note + ".   ") + item.help;
                 if (item.action == 7) r.note += "   " + plain_prompts(way_back(app));
                 if (item.action == 25) r.note = disc_line(d) + ".   " + r.note;

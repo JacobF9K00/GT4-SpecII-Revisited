@@ -28,7 +28,7 @@ enum Option : int {
 };
 constexpr long kHttp = 1, kHttps = 2;
 constexpr int kInfoStatus = 0x200000 + 2;
-enum Code { kOk = 0, kNoHost = 6, kNoConnection = 7, kTimeout = 28, kTls = 35, kCertificate = 60, kNoCertificates = 77 };
+enum Code { kOk = 0, kNoHost = 6, kNoConnection = 7, kEndedEarly = 18, kTimeout = 28, kSending = 55, kReceiving = 56, kTls = 35, kCertificate = 60, kNoCertificates = 77 };
 
 struct Curl {
     void* (*init)() = nullptr;
@@ -103,6 +103,9 @@ std::string failure(int code, const char* detail) {
     case kNoHost:
     case kNoConnection: return "The site cannot be reached. Is this device online?";
     case kTimeout: return "The site stopped answering.";
+    case kEndedEarly:
+    case kSending:
+    case kReceiving: return "The connection to the site was lost.";
     case kTls:
     case kCertificate: return "The connection to the site is not safe: its certificate was not accepted. Is this device's date right?";
     case kNoCertificates: return "This system has no certificates to check the site with.";

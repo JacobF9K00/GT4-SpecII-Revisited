@@ -342,12 +342,17 @@ private:
         out.push_back(n ? "Installed (" + std::to_string(n) + " new)" : "Installed");
         return out;
     }
+    bool failed_job(App& app, const Mod& m) {
+        const store::Job* j = shop(app).job(m.slug);
+        return j && j->stage == Stage::Failed;
+    }
     std::string side_text(App& app) {
         store::Store& s = shop(app);
         for (const store::Job& j : s.jobs())
             if (!j.ended() && j.stage != Stage::Waiting) return Ui::elide(j.mod.name, 110) + ": " + job_text(j, true);
         if (s.loading()) return "Looking at gtmods.site...";
         if (!s.list_error().empty() && s.list() == store::Store::List::Ready) return "Offline: the list from before";
+        if (s.list() != store::Store::List::Ready) return "";
         return store::count_text(int(s.mods().size())) + " mods on gtmods.site";
     }
     std::string window_text() const {
@@ -623,6 +628,7 @@ private:
                 const bool busy = j && !j->ended();
                 PageRow& r = rows_.action(label, busy ? job_text(*j, false) : newer ? "Update: " + newer->version + "  (" + store::size_text(newer->size) + ")" : site ? "up to date" : s.list() == store::Store::List::Ready ? "not on the site now" : "",
                                           "details", [this, slug] { open_mod(slug); });
+                if (j && j->stage == Stage::Failed) r.value = "Not updated", r.help = j->error;
                 if (busy) r.other = [a, slug] { shop(*a).cancel(slug); }, r.other_hint = "cancel";
                 else if (newer) r.other = [this, a, m = *newer] { install(*a, m); }, r.other_hint = "update";
                 else r.other = [this, a, i] { remove(*a, i); }, r.other_hint = "remove";
@@ -664,11 +670,10 @@ private:
             l.window = !slug_.empty() ? (mod_here_ ? mod_here_->name : "Mod") : "Installed   " + std::to_string(mod_store().installed(app).size());
             if (slug_.empty()) l.tabs = tab_names(app), l.tab = tab_;
             l.message = message_, l.bad = bad_, l.help = kDisclaimer;
-            l.aside.shown = !slug_.empty() ? mod_here_.has_value() : shown(app) != nullptr;
-            l.aside.over = slug_.empty();
+            l.aside.shown = !slug_.empty() && mod_here_.has_value(); // (what is installed has its words there)
             if (const Mod* m = shown(app)) {
                 l.aside.name = m->name;
-                l.aside.lines = {"Version " + m->version + "   " + store::size_text(m->size), state_text(app, *m)};
+                l.aside.lines = {"Version " + m->version + "   " + store::size_text(m->size), failed_job(app, *m) ? "It could not be installed" : state_text(app, *m)};
             }
             l.paint = [this](App& a, Ui& ui, const std::string& place, const gt3r::UiRect& at) { paint(a, ui, place, at); };
             const NativePage::Did did = native_.update(app, dt, l, rows_, keys);
