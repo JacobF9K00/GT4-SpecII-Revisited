@@ -11,14 +11,15 @@
 // race comes back here. Replays saved from it go to the data folder's replays as any race's.
 //
 // The last choices are kept in config.ini [quickrace] (`event`, `car`, `paint`, `mt`, `level`, `laps`, `run`, `opponents`,
-// `time`, `time_speed`).
+// `time`, `time_speed`, `smart`).
 //
 // Scripted runs (tests, pictures):
 //   GT4R_QUICKRACE="event=am_sunday_0001,car=ka_01,paint=1,mt=1,start"
 // selects the event (a race's label; `arcade:<course>` Arcade's single race there; `license:<test>` a test, `mission:<label>`)
 // and the car; `level=<n>` Arcade's difficulty (the slider's value), `laps=<n>` its laps, `run=free` a license test's free run;
 // `time=<name>` and `time_speed=<n>` the time of day (race/time_of_day.h: dawn, midday, sunset, night ...; clock seconds a
-// second); `page=setup` / `page=cars` opens that page; `start` starts the race at once.
+// second); `smart=<off, easy, normal, hard, professional>` the smarter drivers (sim/ai/pace_ai.h);
+// `page=setup` / `page=cars` opens that page; `start` starts the race at once.
 // A custom race: `page=custom` (or `race=<saved name>`) with `course=<label>`, `car`, `paint`, `mt`, `laps=<n>`, `place=<n>` (1
 // pole), `grid=<car>:<paint>/...` (the opponents), `fill=<level>` (drawn as Arcade draws them), `save=<name>`, `start`.
 //
@@ -47,6 +48,7 @@
 #include "gt4r/race/drive_camera.h"
 #include "gt4r/race/time_of_day.h"
 #include "gt4r/save/host_files.h"
+#include "gt4r/sim/ai/pace_practice.h"
 #include "gt4r/script/vm.h"
 
 #include <algorithm>
@@ -142,11 +144,32 @@ struct DayChoice {
     }
 };
 
+// The smarter drivers for the computer's cars (sim/ai/pace_ai.h): 0 off (the game's own drivers), else their level + 1.
+struct SmartChoice {
+    int choice = 0;
+    static std::string name(int choice) { return choice == 0 ? "Off" : sim::ai::pace_level_name(choice - 1); }
+    static std::string key(int choice) {
+        std::string s = name(choice);
+        for (char& c : s) c = char(std::tolower(static_cast<unsigned char>(c)));
+        return s;
+    }
+    static SmartChoice parse(const std::string& v) {
+        for (int i = 1; i <= sim::ai::kPaceLevels; ++i)
+            if (v == key(i)) return {i};
+        return {};
+    }
+    // Into the race's options (they go with it into its replays): nothing when off.
+    template <class Options> void put(Options& options) const {
+        if (choice > 0) options[sim::ai::SmartOption::kKey] = sim::ai::SmartOption::value(choice - 1);
+    }
+};
+
 struct CustomRace {
     std::string name; // a saved race's ("" : not saved)
     std::string course;
     int laps = 2, place = -1; // the player's start place (0 the front; -1 the back)
     DayChoice day;
+    SmartChoice smart;
     PickedCar car;
     std::vector<PickedCar> opponents;
     bool chosen = false; // its opponents were chosen (none too); a race never chosen is filled like Arcade when it opens
@@ -164,6 +187,7 @@ struct CustomRace {
         if (const std::string v = get("laps"); !v.empty()) laps = std::clamp(std::atoi(v.c_str()), 1, kMaxLaps);
         if (const std::string v = get("place"); !v.empty()) place = std::atoi(v.c_str());
         day = DayChoice::parse(get("time"), get("time_speed"));
+        smart = SmartChoice::parse(get("smart"));
         car = parse(get("car"));
         opponents.clear();
         chosen = cfg.get(section, "opponents").has_value();
@@ -173,6 +197,7 @@ struct CustomRace {
     void write(gt3r::IniDocument& cfg, const std::string& section) const {
         cfg.set(section, "name", name), cfg.set(section, "course", course), cfg.set(section, "laps", std::to_string(laps));
         cfg.set(section, "time", day.time_text()), cfg.set(section, "time_speed", day.speed_text());
+        cfg.set(section, "smart", SmartChoice::key(smart.choice));
         cfg.set(section, "place", std::to_string(place)), cfg.set(section, "car", car.label + ":" + std::to_string(car.paint));
         cfg.set(section, "opponents", std::to_string(opponents.size()));
         for (size_t k = 0; k < opponents.size(); ++k) cfg.set(section, "opponent" + std::to_string(k + 1), opponents[k].label + ":" + std::to_string(opponents[k].paint));
@@ -207,6 +232,7 @@ public:
         free_run_ = config_get(app, "run") == "free";
         alone_ = config_get(app, "opponents") == "none";
         day_ = DayChoice::parse(config_get(app, "time"), config_get(app, "time_speed"));
+        smart_ = SmartChoice::parse(config_get(app, "smart"));
         const std::string last = config_get(app, "event");
         for (size_t i = 0; i < events_.size(); ++i)
             if (events_[i].id == last) event_ = int(i);
@@ -227,6 +253,12 @@ public:
             return edit(app);
         }
         if (!error_.empty() && app.menu().pressed(PadButton::Cross)) error_.clear();
+        if (after_notice_) { // (its notice drawn first: the race's set-up holds the screen while the cars practice)
+            if (++notice_frames_ < 3) return build(pages_.back());
+            const std::function<void()> go = std::exchange(after_notice_, {});
+            go();
+            return;
+        }
         if (script_start_) {
             script_start_ = false;
             start(app);
@@ -300,6 +332,7 @@ public:
         if (p.kind == Page::Setup) {
             line("The event's entry rules are not asked for. The results are not kept in your game.", colors::kDim);
         }
+        if (after_notice_) y += 8, line(kPracticing, colors::kAccent);
         if (!error_.empty()) y += 8, line(error_, colors::kBad);
         const std::string hint = p.rows.hint();
         ui.footer(hint + (hint.empty() ? "" : "  ") + "{Triangle}: back");
@@ -331,6 +364,7 @@ private:
             add(field <= 1 ? std::string("This course races one car.") : "Up to " + std::to_string(field) + " cars on this course.");
             add(custom_.opponents.empty() ? "You race alone." : "The opponents drive as in Arcade's single race: its difficulty chooses which cars race, not how well each drives.");
         }
+        if (after_notice_) l.message = kPracticing, l.bad = false;
         if (name_field_.active()) l.typing = "Name of this race", l.typed = name_field_.text;
         return l;
     }
@@ -570,7 +604,19 @@ private:
                 r.choice("Opponents", {"The event's " + std::to_string(e.grid - 1), "None"}, alone_ ? 1 : 0, [this](size_t i) { alone_ = i == 1, keep(); });
         }
         if (e.kind == Kind::Event || e.kind == Kind::Arcade) day_rows(r, e.course, day_, [this](DayChoice d) { day_ = d, keep(); });
-        r.action("Start", "", "start the race", [this] { go_ = [this] { start(app_); }; });
+        const bool smart = !prologue_ && (e.kind == Kind::Arcade || (e.kind == Kind::Event && e.grid > 1 && !alone_));
+        if (smart) smart_row(r, smart_, [this](SmartChoice s) { smart_ = s, keep(); });
+        r.action("Start", "", "start the race", [this, smart] { begin(smart ? smart_ : SmartChoice{}, [this] { start(app_); }); });
+    }
+    void smart_row(PageRows& r, SmartChoice now, std::function<void(SmartChoice)> set) {
+        std::vector<std::string> names;
+        for (int i = 0; i <= sim::ai::kPaceLevels; ++i) names.push_back(SmartChoice::name(i));
+        r.choice("Smarter drivers", names, size_t(now.choice), [set](size_t i) { set({int(i)}); });
+    }
+    // Starts the race, the smarter drivers' notice first.
+    void begin(SmartChoice smart, std::function<void()> start) {
+        if (smart.choice == 0) go_ = std::move(start);
+        else after_notice_ = std::move(start), notice_frames_ = 0;
     }
     // The time of day's rows; a course made for the evening or the night keeps its own.
     void day_rows(PageRows& r, const std::string& course, DayChoice now, std::function<void(DayChoice)> set) {
@@ -724,7 +770,8 @@ private:
             }
         }
         r.action("Save as...", custom_.name, "keep it under a name", [this] { go_ = [this] { ask_name(); }; });
-        r.action("Start", "", "start the race", [this] { go_ = [this] { start_custom(app_); }; });
+        if (!custom_.opponents.empty()) smart_row(r, custom_.smart, [this](SmartChoice s) { custom_.smart = s, keep_custom(); });
+        r.action("Start", "", "start the race", [this] { begin(custom_.opponents.empty() ? SmartChoice{} : custom_.smart, [this] { start_custom(app_); }); });
     }
     std::string paint_name(const PickedCar& c) {
         const std::vector<CarCatalog::Paint>& p = cars_->paints(c.label);
@@ -816,6 +863,7 @@ private:
             g.major_menu_project = "arcade", g.next_sequence = "single_race", g.next_menu_project = "arcade";
             g.options["automatic_gear"] = s32(manual_ ? 0 : 1);
             custom_.day.put(g.options);
+            custom_.smart.put(g.options);
             menu::start_quick_work(*rt, q);
             RaceStart s;
             s.course = q.course, s.car = q.car, s.paint = q.paint, s.cars = n + 1, s.laps = q.laps;
@@ -848,6 +896,7 @@ private:
         c.set(kSection, "run", free_run_ ? "free" : "test");
         c.set(kSection, "opponents", alone_ ? "none" : "event");
         c.set(kSection, "time", day_.time_text()), c.set(kSection, "time_speed", day_.speed_text());
+        c.set(kSection, "smart", SmartChoice::key(smart_.choice));
         app_.save_config();
     }
 
@@ -984,6 +1033,7 @@ private:
             g.next_sequence = sequence;
             g.options["automatic_gear"] = s32(manual_ ? 0 : 1); // (the gearbox a race of the menus reads)
             if (!prologue_ && (e.kind == Kind::Event || e.kind == Kind::Arcade)) day_.put(g.options);
+            if (!prologue_ && !alone_ && (e.kind == Kind::Event || e.kind == Kind::Arcade)) smart_.put(g.options);
             menu::start_quick_work(*rt, q);
             RaceStart s;
             s.course = q.course, s.car = q.car, s.paint = q.paint, s.cars = std::max(1, q.max_entry), s.laps = q.laps > 0 ? q.laps : 3;
@@ -1004,7 +1054,7 @@ private:
         const char* env = SDL_getenv("GT4R_QUICKRACE");
         if (!env) return;
         std::string page, save_name;
-        bool fill = false, day_given = false;
+        bool fill = false, day_given = false, smart_given = false;
         for (std::string_view kv : gt3r::split(env, ',')) {
             const size_t eq = kv.find('=');
             const std::string k(gt3r::trim(kv.substr(0, eq))), v(eq == std::string_view::npos ? std::string() : std::string(gt3r::trim(kv.substr(eq + 1))));
@@ -1025,6 +1075,7 @@ private:
             else if (k == "laps") laps_ = std::clamp(std::atoi(v.c_str()), 0, 99);
             else if (k == "time") day_.time = race::TimeOfDay::time_index(v), day_given = true;
             else if (k == "time_speed") day_.speed = race::TimeOfDay::speed_index(std::atoi(v.c_str())), day_given = true;
+            else if (k == "smart") smart_ = SmartChoice::parse(v), smart_given = true;
             else if (k == "run") free_run_ = v == "free";
             else if (k == "opponents") alone_ = v == "none";
             else if (k == "page") page = v;
@@ -1045,6 +1096,7 @@ private:
             const int laps = laps_;
             if (laps > 0) custom_.laps = laps;
             if (day_given) custom_.day = day_;
+            if (smart_given) custom_.smart = smart_;
             if (cars_->find(car_.label) && SDL_getenv("GT4R_QUICKRACE") && std::string(SDL_getenv("GT4R_QUICKRACE")).find("car=") != std::string::npos) custom_.car = car_;
             open_custom();
             if (fill) fill_like_arcade(int(custom_.opponents.size()));
@@ -1077,6 +1129,10 @@ private:
     int level_ = 0, laps_ = 0;
     DayChoice day_;
     std::map<std::string, bool> day_courses_; // whether each course can take another time of day (day_course)
+    SmartChoice smart_;
+    std::function<void()> after_notice_; // a race to start once its notice is drawn
+    int notice_frames_ = 0;
+    static constexpr const char* kPracticing = "Your opponents are practicing on the course. This can take a minute or two the first time.";
     std::map<std::string, bool> has_races_;
     std::unique_ptr<menu::Runtime> probe_;      // menus for the natives' answers on the setup page
     std::unique_ptr<menu::Runtime> race_menus_; // the last race's

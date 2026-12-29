@@ -132,6 +132,9 @@ public:
     RaceWorld(App& app, const WorldSetup& setup);
     ~RaceWorld();
 
+    // Whether the smarter drivers (sim/ai/pace_ai.h) drive the computer's cars.
+    bool smart_drivers() const;
+
     // The cars back on their start places, at rest; the course's animations from their start. A record playing back ends.
     void restart();
     // A run (or its replay) begins: the course's animated models (flags, people) and the color animations of its sets, its
@@ -753,6 +756,7 @@ private:
     void gloss_reflection(std::vector<gt3r::render::DrawItem>& items, size_t sky_end, const std::vector<std::array<float, 3>>& car_mirrors,
                           const gt3r::render::Vec3& eye) const;
     void build_simulation();
+    void smart_field(const sim::Program& program, const std::vector<sim::Entry>& entries);
     void arm_bspec(const sim::Program& program);
     // Every car at its nearest level in every view, the mirror and a wet road's reflection too: the free photo mode's, and
     // [video] car_detail = full's.

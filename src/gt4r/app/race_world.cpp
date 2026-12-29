@@ -23,6 +23,7 @@
 #include "base/file.h"
 #include "gt4r/menu/game_bspec.h"
 #include "gt4r/sim/ai/bspec_skill.h"
+#include "gt4r/sim/ai/pace_practice.h"
 #include "gt4r/sim/ai/pit_tire_change.h"
 #include "gt4r/formats/model/car_model.h"
 #include "gt4r/race/car_liveries.h"
@@ -64,6 +65,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <limits>
 #include <cmath>
 #include <condition_variable>
 #include <cstring>
@@ -838,6 +840,7 @@ void RaceWorld::build_simulation() {
                     field_ = sim::ai::Field::open(*app_.disc(), [v = app_.vfs()](const std::string& p) { return v->read(p); }, setup_.course, *session_, computer, pace);
                     // B-spec: the player's car's driver takes his commands.
                     if (computer_player_) field_->set_bspec(0);
+                    if (!cs.strip && cs.way != 1) smart_field(program, entries); // (ours: the race option)
                     for (size_t i = 0; i < setup_.entries.size(); ++i)
                         if (players_car(i)) field_->set_shadow(i);
                     for (size_t c = 0; c < commands_.size(); ++c) field_->command(c, {commands_[c].pace - 1, commands_[c].overtake ? 1 : 0});
@@ -916,6 +919,52 @@ void RaceWorld::build_simulation() {
         pace_kmh_[i] = we.start_speed * 3.6f;
     }
 }
+
+// The smarter drivers (sim/ai/pace_ai.h) for the computer's cars, where the race's options ask for them (Quick race's): a
+// single race's only, never an online one's.
+void RaceWorld::smart_field(const sim::Program& program, const std::vector<sim::Entry>& entries) {
+    const int level = sim::ai::SmartOption::level(setup_.options);
+    if (level < 0 || !program.known() || setup_.conductor != race::Conductor::Other || setup_.pace.solo || setup_.lan_wear >= 0) return;
+    if (std::any_of(setup_.entries.begin(), setup_.entries.end(), [](const WorldEntry& e) { return e.remote; })) return;
+    try {
+        const std::optional<course::AiData> data = sim::ai::Field::read([v = app_.vfs()](const std::string& p) { return v->read(p); }, setup_.course);
+        if (!data) return;
+        sim::ai::SmartSetup s;
+        s.race = session_.get(), s.field = field_.get(), s.data = &*data, s.program = &program, s.level = level;
+        for (size_t i = 0; i < entries.size(); ++i)
+            if (!players_car(i) && !(i == 0 && computer_player_)) s.cars.push_back(i);
+        std::array<gt3r::s8, 4> grip{};
+        if (setup_.event_row.size() > 0x56)
+            for (size_t k = 0; k < 4; ++k) grip[k] = gt3r::s8(setup_.event_row[0x53 + k]);
+        if (!setup_.event_grips) grip = sim::rules::single_race_class_grip(grip);
+        sim::Session::Options options;
+        options.rules = race::event_rule_block(setup_.event_row);
+        s.rules.assign(reinterpret_cast<const char*>(grip.data()), grip.size());
+        s.rules.append(reinterpret_cast<const char*>(options.rules.data()), options.rules.size());
+        const auto road = std::make_shared<const course::Runway>(course_->road());
+        const std::optional<sim::CourseRow> row = sim::course_row(*app_.db(), setup_.course);
+        s.alone = [&](size_t car) {
+            sim::Entry e = entries[car]; // (the car as it races, alone at rest on the first place, no tank)
+            e.grid_place = 0, e.grid_kind = 0, e.place.reset(), e.line_start.reset(), e.open_throttle = {}, e.fuel = false;
+            e.start_speed = 0, e.start_distance = std::numeric_limits<float>::quiet_NaN();
+            auto alone = std::make_unique<sim::Session>(*app_.db(), program, road, std::span<const sim::Entry>(&e, 1), row, &options);
+            alone->set_class_grip(grip);
+            return alone;
+        };
+        // (the practice takes a while: the window keeps answering the system)
+        if (SDL_IsMainThread()) s.waiting = [](size_t, size_t) { SDL_PumpEvents(); };
+        const auto from = std::chrono::steady_clock::now();
+        std::shared_ptr<const sim::ai::PaceShared> plans = sim::ai::smart_plans(s);
+        if (!plans) return LOG_INFO("Drive: no smarter drivers on %s", setup_.course.c_str());
+        field_->set_smart(std::move(plans));
+        LOG_INFO("Drive: smarter drivers (%s), %zu cars, made ready in %.1f s", sim::ai::pace_level_name(level), s.cars.size(),
+                 std::chrono::duration<double>(std::chrono::steady_clock::now() - from).count());
+    } catch (const std::exception& e) {
+        LOG_WARN("Drive: no smarter drivers (%s)", e.what());
+    }
+}
+
+bool RaceWorld::smart_drivers() const { return field_ && field_->smart(); }
 
 // The cars' starts by the race's rule, into the session's entries.
 void RaceWorld::plan_starts(const sim::Program& program, std::vector<sim::Entry>& entries) {
@@ -1203,7 +1252,8 @@ WorldRecord RaceWorld::record() const {
 }
 
 bool RaceWorld::suspend_capture_possible() const {
-    return session_ && sim_ == session_.get() && session_->gt4_rules() && field_ && recordable() && !playing_;
+    // (the snapshot has no place for the smarter drivers' state)
+    return session_ && sim_ == session_.get() && session_->gt4_rules() && field_ && !field_->smart() && recordable() && !playing_;
 }
 
 bool RaceWorld::fill_suspension(sim::suspend::RaceSnapshot& out, bool check_log) const {

@@ -31,6 +31,7 @@ empty this file for the version after it. The [notes for us](#notes-for-us-not-f
 |---|---|
 | `car-select-layer` | PR 78's car select layer, made for the lobby's older pages: it would have to be redone for the new ones. Its start list and horsepower fixes are in the post |
 | `day-night-cycle` | a time of day for Quick race, fixed or moving, with headlight beams (based on VeganPizza40's GT3 Race Edition: credit them in the post) |
+| `smarter-ai` | smarter drivers for Quick race's opponents, at four levels (based on VeganPizza40's GT3 Race Edition: credit them in the post) |
 | `gt3-physics-option` | an option to race with Gran Turismo 3's physics |
 | `gt3-course-roads` | Gran Turismo 3 courses from a mod |
 | `android-armv7-gles` | 32-bit Android (on hold, never run on a device) |

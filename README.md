@@ -218,10 +218,13 @@ files, and the tools that check them.
 - [GT3 Revisited](https://github.com/matt-pulsipher/GT3-revisited), the engine GT4 R-Spec runs on
 - The day and night cycle is based on [VeganPizza40](https://github.com/VeganPizza40)'s from
   [GT3 Race Edition](https://github.com/VeganPizza40/GT3-Race-Edition)
+- The smarter drivers of Quick race are based on [VeganPizza40](https://github.com/VeganPizza40)'s Pace AI from
+  [GT3 Race Edition](https://github.com/VeganPizza40/GT3-Race-Edition)
 
 ## Documents
 
 - [docs/PLAYING.md](docs/PLAYING.md): starting, controls, what works, known problems
+- [docs/MOD_GUIDE.md](docs/MOD_GUIDE.md): complete example mods for tracks and cars, ready to copy
 - [docs/MODDING.md](docs/MODDING.md): making mods: cars, makers, wheels, courses, events, texture packs
 - [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md): what this release has
 - [docs/BUILDING.md](docs/BUILDING.md): building on each platform
