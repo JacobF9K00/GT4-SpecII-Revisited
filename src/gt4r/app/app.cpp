@@ -1,3 +1,4 @@
+#include "gt4r/app/mod_store.h"
 #include "gt4r/app/app.h"
 #include "gt4r/app/app_identity.h"
 #include "gt4r/app/disc_letters.h"
@@ -520,6 +521,7 @@ bool App::init(int argc, char** argv) {
         else if (start_ == "saveeditor") push(make_save_editor(*this));
         else if (start_ == "database") push(make_database_screen(*this));
         else if (start_ == "settings") push(make_settings_screen(*this));
+        else if (start_ == "store") push(make_store_screen(*this));
         else if (start_ == "leaderboard") push(leaderboard_page_shown(*this) ? make_leaderboard_screen(*this) : make_settings_screen(*this, kBoardPage));
         else if (start_ == "quickrace") push(make_quick_race_screen(*this));
         else if (start_ == "eventcreator") push(make_event_creator_screen(*this));
@@ -547,6 +549,7 @@ bool App::init(int argc, char** argv) {
     const char* uc = SDL_getenv("GT4R_UPDATE_CHECK");
     const char* dc = SDL_getenv("GT4R_DISCORD");
     updates().startup(*this, !scripted_ || (uc && *uc == '1'));
+    mod_store().startup(*this, !scripted_ || SDL_getenv("GT4R_STORE_URL")); // (nor the mod store, but the one a test runs)
     discord_status().startup(*this, !scripted_ || (dc && *dc == '1'));
     // GT4R_DEVICE_TEST=1 (checks): the device test starts with the game, as Settings' button starts it.
     if (const char* t = SDL_getenv("GT4R_DEVICE_TEST"); t && *t == '1') start_device_test();
@@ -880,6 +883,7 @@ SDL_AppResult App::iterate() {
 
     apply_screen_changes();
     updates().poll(*this);
+    mod_store().poll(*this);
     if (vfs_ && pcsx2_relister_.finish(*vfs_)) use_texture_packs(); // (a registered pack's pictures changed)
     Scoreboard::poll(*this);
     music_.poll();
@@ -1303,6 +1307,7 @@ void App::shutdown() {
     recorder_.reset(); // (the video and its sound closed)
     // Screens stop their streams before the audio and the disc go, the top one first: a race reads the menus below it.
     updates().drop_dialog();
+    mod_store().shutdown(); // (its threads: a download is dropped)
     gt3r::clear_screens(pending_);
     gt3r::clear_screens(screens_);
     course_ahead_.forget();

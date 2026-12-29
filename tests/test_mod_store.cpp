@@ -129,6 +129,7 @@ TEST(store_versions_compared) {
 
 TEST(store_search_and_sort) {
     std::vector<Mod> mods(4);
+    for (Mod& m : mods) m.type = store::Type::Cars;
     mods[0].name = "Citroën 2CV", mods[0].make = "Citroen", mods[0].downloads = 5, mods[0].id = 1, mods[0].size = 9;
     mods[1].name = "BMW M3 GTR", mods[1].author = "Alice", mods[1].downloads = 50, mods[1].id = 2, mods[1].size = 3;
     mods[2].name = "Route 11", mods[2].type = store::Type::Courses, mods[2].id = 3;
