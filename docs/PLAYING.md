@@ -789,6 +789,30 @@ car = ...                ; your car, its paint, tire (its tire kind; -1 the car'
   the wheels' angle, portrait, the aspect and quality options; the photo, saved (Start) with the game's save files in
   the original's format; Photo Lab's list, preview, renaming, deleting and the slide show.
 
+## The mod store
+
+**R-Spec Menu > Mod store** (also Settings > Mods > Mod store) lists the mods of [gtmods.site](https://gtmods.site) made for this
+game. It needs an internet connection. The mods are made by players and are not tested by us.
+
+- **Kinds:** cars, courses, liveries, textures, sounds, gameplay, extras, and the PCSX2 texture packs of GT4 Rebadged. L1 / R1 go
+  from one to the next. The last tab is what you have installed.
+- **Cards:** the panel beside them shows the mod under the cursor. Cross opens its page, with its pictures, full description and web
+  page. Square installs it, or updates or cancels it.
+- **Order and search:** Select changes the order (most downloaded, newest, name, largest). Start looks for a word in the names, makers
+  and authors of every kind. On a phone or with a pad the game's own keyboard opens.
+- **Mouse and touch:** press a card, the tabs, the buttons over the cards or the hints under them. The wheel, or a finger, moves the
+  cards.
+- **Installing:** a bar shows the download. You can leave the store meanwhile, and several mods wait in a line. A downloaded mod is
+  installed when the store or the R-Spec Menu is open, never during a race. Large ones ask first, and need about twice their size
+  in free space.
+- **Updates:** the game remembers what the store installed. When there are newer versions, the store's tile in the R-Spec Menu says so
+  ("2 updates"). The Installed tab lists them: update one with Square, or all at once. Nothing is updated without you, and your old
+  version stays until the new one is downloaded and checked. **Look for updates at the start** turns the check off.
+- **Mods you installed by hand** are listed, but their version on the site is not known. Install one from the store to have it
+  followed: it asks before it replaces yours.
+
+If something fails, the store says why and nothing is changed. On Linux it uses the system's libcurl.
+
 ## Watching a replay
 
 Up and Down follow the car ahead or behind. Cross changes between the course's cameras and the car's own: there R1 goes through its
@@ -919,6 +943,8 @@ GT4R_DATA_DIR=<a scratch folder> SDL_AUDIODRIVER=dummy gt4r <disc> \
 - `GT4R_MENU` and `GT4R_RACE` set up the menu pages and *Drive* screens for a check (the tops of
   `src/gt4r/app/screen_menu_viewer.cpp` and `screen_race.cpp`).
 - `--screen eventcreator` opens the Event creator.
+- `--screen store` opens the mod store. `GT4R_STORE_URL=http://127.0.0.1:<port>` has it ask a server of your own (https elsewhere). A
+  scripted run looks for updates at the start only with that set.
 - `--screen leaderboard` opens the online leaderboard (the title's Leaderboards) on the game's menus; `GT4R_DIRECTORY_HOST=<address:port>`
   has it ask another directory (`server/gt4r-directory` run locally).
 - The online lobby is on the game's menus too (`docs/specs/lobby-pages.md`): `GT4R_LOBBY_PAGES=0` keeps the app's own pages, which also
