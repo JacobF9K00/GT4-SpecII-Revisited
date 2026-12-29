@@ -1,0 +1,505 @@
+// The mod store (docs/specs/mod-store.md): the site's answers read, versions told apart, what was installed from where, and whole
+// installs from a server of the test's own on this machine.
+
+#include "test_framework.h"
+
+#include "base/sha256.h"
+#include "gt4r/save/host_files.h"
+#include "gt4r/store/store.h"
+#include "vfs/mod_archive.h"
+
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <filesystem>
+#include <functional>
+#include <map>
+#include <string>
+#include <thread>
+
+#if !defined(_WIN32)
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
+
+using namespace gt4r;
+using store::Mod;
+
+#define CHECK_THROWS(e)          \
+    do {                         \
+        bool threw = false;      \
+        try {                    \
+            (void)(e);           \
+        } catch (const std::exception&) { \
+            threw = true;        \
+        }                        \
+        CHECK(threw);            \
+    } while (0)
+
+namespace {
+
+const std::string kSum(64, 'a');
+
+std::string entry(const std::string& more) {
+    return R"({"id":7,"slug":"bmw-m3","name":"BMW M3","game":"gt4r","category":"cars","make_label":"BMW","version":"1.1","size_bytes":1234567,"downloads":41,"sha256":")" + kSum + "\"" + more + "}";
+}
+
+} // namespace
+
+TEST(store_list_reads_the_sites_answer) {
+    const std::string json = R"({"mods":[)" + entry(R"(,"author":"maker","pictures":3,"updated":"2026-12-20T10:30:00Z")") + "]}";
+    const std::vector<Mod> mods = store::parse_store(json);
+    CHECK(mods.size() == 1);
+    CHECK(mods[0].id == 7 && mods[0].slug == "bmw-m3" && mods[0].name == "BMW M3" && mods[0].make == "BMW" && mods[0].version == "1.1");
+    CHECK(mods[0].author == "maker" && mods[0].pictures == 3 && mods[0].updated == "2026-12-20" && mods[0].size == 1234567 && mods[0].downloads == 41);
+    CHECK(mods[0].type == store::Type::Cars);
+    // (kept for the next start: read back the same)
+    const std::vector<Mod> again = store::parse_store(store::write_store(mods));
+    CHECK(again.size() == 1 && again[0].slug == "bmw-m3" && again[0].sha256 == kSum && again[0].author == "maker" && again[0].type == store::Type::Cars && again[0].pictures == 3);
+    // The route of a site without the store's own.
+    const std::vector<Mod> page = store::parse_mods_page("[" + entry("") + "]");
+    CHECK(page.size() == 1 && page[0].author.empty() && page[0].pictures == -1);
+}
+
+TEST(store_list_leaves_out_what_it_cannot_offer) {
+    const auto count = [](const std::string& e) { return store::parse_mods_page("[" + e + "]").size(); };
+    const auto with = [](std::string from, const std::string& to) {
+        std::string e = entry("");
+        const size_t at = e.find(from);
+        return e.replace(at, from.size(), to);
+    };
+    CHECK(count(entry("")) == 1);
+    CHECK(count(with(R"("game":"gt4r")", R"("game":"gt3r")")) == 0); // (Gran Turismo 3's are not for this game)
+    CHECK(count(with("bmw-m3", "../../etc")) == 0);
+    CHECK(count(with("bmw-m3", "a/b")) == 0);
+    CHECK(count(with("\"id\":7", "\"id\":-7")) == 0);
+    CHECK(count(with("\"id\":7", "\"id\":\"7\"")) == 0);
+    CHECK(count(with("1234567", "0")) == 0);
+    CHECK(count(with(kSum, "abc")) == 0);
+    CHECK(count(with("BMW M3", "")) == 0);
+    CHECK(count("null") == 0);
+    CHECK(count("{}") == 0);
+    CHECK_THROWS(store::parse_store("<html>"));
+    CHECK_THROWS(store::parse_store("{}"));
+    CHECK_THROWS(store::parse_mods_page(R"({"error":"no"})"));
+    CHECK_THROWS(store::parse_details(R"({"error":"no"})"));
+}
+
+TEST(store_types_and_details) {
+    const auto type = [](const std::string& category, const std::string& collection) {
+        std::string e = entry(",\"collection\":\"" + collection + "\"");
+        e.replace(e.find("\"cars\""), 6, "\"" + category + "\"");
+        return store::parse_mods_page("[" + e + "]").at(0).type;
+    };
+    CHECK(type("tracks", "") == store::Type::Courses);
+    CHECK(type("textures", "") == store::Type::Textures);
+    CHECK(type("audio", "") == store::Type::Sounds);
+    CHECK(type("utilities", "") == store::Type::Extras);
+    CHECK(type("something-new", "") == store::Type::Extras);
+    CHECK(type("cars", "gt4-rebadged") == store::Type::Rebadged);
+
+    const store::Details d = store::parse_details(
+        R"({"game":"gt4r","username":"maker","description":"One\r\n\r\n\r\nTwo \u2013 \u201chi\u201d \ud83d\ude80","versions":[{"id":9,"changelog":"New","license":"CC BY 4.0","pictures":4},{"id":8}]})");
+    CHECK(d.id == 9 && d.author == "maker" && d.pictures == 4 && d.changes == "New" && d.license == "CC BY 4.0");
+    CHECK(d.description == "One\n\nTwo - \"hi\"");
+}
+
+TEST(store_versions_compared) {
+    const auto newer = [](const char* a, const char* b) { return store::newer_version(a, b) && !store::newer_version(b, a); };
+    const auto same = [](const char* a, const char* b) { return !store::newer_version(a, b) && !store::newer_version(b, a); };
+    CHECK(newer("1.1", "1.0"));
+    CHECK(newer("1.10", "1.9"));
+    CHECK(newer("2", "1.9.9"));
+    CHECK(newer("1.0.1", "1.0"));
+    CHECK(newer("v1.1", "1.0"));
+    CHECK(newer("1.1967", "1.2"));
+    CHECK(same("1.0.0", "1.0"));
+    CHECK(same("V1.0", "1"));
+    CHECK(same("", ""));
+    CHECK(newer("1.0", "1.0-rc1"));
+    CHECK(newer("1.0-rc10", "1.0-rc9"));
+    CHECK(newer("1.0", "1.0b"));
+    CHECK(newer("1.0", "1.0 beta"));
+    CHECK(newer("1.0c", "1.0"));
+    CHECK(newer("1.0", ""));
+    CHECK(newer("99999999999999999999999.1", "3"));
+}
+
+TEST(store_search_and_sort) {
+    std::vector<Mod> mods(4);
+    mods[0].name = "Citroën 2CV", mods[0].make = "Citroen", mods[0].downloads = 5, mods[0].id = 1, mods[0].size = 9;
+    mods[1].name = "BMW M3 GTR", mods[1].author = "Alice", mods[1].downloads = 50, mods[1].id = 2, mods[1].size = 3;
+    mods[2].name = "Route 11", mods[2].type = store::Type::Courses, mods[2].id = 3;
+    mods[3].name = "alfa GTA", mods[3].downloads = 5, mods[3].id = 4, mods[3].size = 5;
+    using V = std::vector<int>;
+    using store::Sort;
+    CHECK(store::choose(mods, store::Type::Cars, Sort::Downloads, "") == (V{1, 3, 0}));
+    CHECK(store::choose(mods, store::Type::Cars, Sort::Newest, "") == (V{3, 1, 0}));
+    CHECK(store::choose(mods, store::Type::Cars, Sort::Name, "") == (V{3, 1, 0}));
+    CHECK(store::choose(mods, store::Type::Cars, Sort::Size, "") == (V{0, 3, 1}));
+    CHECK(store::choose(mods, store::Type::Cars, Sort::Name, "citroen") == (V{0}));
+    CHECK(store::choose(mods, store::Type::Cars, Sort::Name, "  gtr  bmw ") == (V{1}));
+    CHECK(store::choose(mods, store::Type::Cars, Sort::Name, "ALICE") == (V{1}));
+    CHECK(store::choose(mods, store::Type::Cars, Sort::Name, "route") == (V{2})); // (every type)
+    CHECK(store::choose(mods, store::Type::Cars, Sort::Name, "zzz").empty());
+    CHECK(store::choose(mods, store::Type::Cars, Sort::Name, "   ") == (V{3, 1, 0}));
+}
+
+TEST(store_texts) {
+    CHECK(store::size_text(982'000'000) == "982 MB");
+    CHECK(store::size_text(1'800'000'000) == "1.80 GB");
+    CHECK(store::size_text(5'440'000) == "5.4 MB");
+    CHECK(store::size_text(400) == "1 KB");
+    CHECK(store::count_text(1104) == "1,104" && store::count_text(12) == "12" && store::count_text(1234567) == "1,234,567");
+    CHECK(store::plain_text("a\tb\x01  c \xff") == "a b c");
+    CHECK(store::plain_text("\xe2\x80\x99s \xc3\xa9") == "'s \xc3\xa9");
+    CHECK(!http::allowed("http://gtmods.site/a") && !http::allowed("file:///etc/passwd") && !http::allowed("http://127.0.0.1:80@evil.example/"));
+    CHECK(!http::allowed("https://a b") && !http::allowed("https://user@host/"));
+    CHECK(http::allowed("https://gtmods.site/a?b=1") && http::allowed("http://127.0.0.1:8080/a"));
+}
+
+TEST(store_pictures_damaged_or_too_large) {
+    CHECK_THROWS(store::open_picture(ByteSpan{}, 240));
+    const std::string page = "<html>not found</html>";
+    CHECK_THROWS(store::open_picture(ByteSpan(reinterpret_cast<const u8*>(page.data()), page.size()), 240));
+    const u8 huge[] = {0xFF, 0xD8, 0xFF, 0xC0, 0, 17, 8, 0x7F, 0xFF, 0x7F, 0xFF, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1};
+    CHECK(store::jpeg_size(huge)->width == 0x7FFF);
+    CHECK_THROWS(store::open_picture(huge, 240));
+    const u8 cut[] = {0xFF, 0xD8, 0xFF, 0xC0, 0, 17, 8, 0, 16, 0, 16, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1, 0xFF, 0xDA};
+    CHECK_THROWS(store::open_picture(cut, 240));
+    std::vector<u32> four(400 * 200, 0xFF102030u);
+    int w = 400, h = 200;
+    store::shrink(four, w, h, 100);
+    CHECK(w == 100 && h == 50 && four.size() == 5000 && four[4999] == 0xFF102030u);
+    store::shrink(four, w, h, 300);
+    CHECK(w == 100); // (never larger)
+}
+
+TEST(store_records_tell_what_came_from_where) {
+    const store::Record r{12, "bmw-m3", "BMW \"M3\"", "1.0", kSum, "1.0.0"};
+    const std::optional<store::Record> back = store::read_record(store::write_record(r));
+    CHECK(back && back->id == 12 && back->slug == "bmw-m3" && back->name == r.name && back->version == "1.0" && back->sha256 == kSum && back->own_version == "1.0.0");
+    CHECK(!store::read_record("") && !store::read_record("{}") && !store::read_record("[1]"));
+
+    std::vector<store::Folder> folders(5);
+    folders[0] = {"m3", "BMW M3 mod", "1.0.0", "x", r};
+    folders[1] = {"m3-b", "BMW M3 b", "1.0.0", "x", r};
+    folders[2] = {"changed", "Changed by hand", "2.0", "x", store::Record{3, "changed", "Changed", "1.0", kSum, "1.0"}};
+    folders[3] = {"hand", "By hand", "1.0", "y", std::nullopt};
+    folders[4] = {"other", "Other", "", "", store::Record{4, "other", "Other mod", "3", kSum, ""}};
+    const std::vector<store::Installed> in = store::installed_mods(folders);
+    CHECK(in.size() == 4);
+    CHECK(in[0].record && in[0].folders.size() == 2 && in[0].version == "1.0" && in[0].name == r.name);
+    CHECK(!in[1].record && in[1].version == "2.0" && in[1].name == "Changed by hand"); // (no version of the site's is guessed for it)
+    CHECK(!in[2].record);
+    CHECK(in[3].record && in[3].version == "3");
+
+    Mod site;
+    site.slug = "bmw-m3", site.id = 13, site.version = "1.1", site.sha256 = std::string(64, 'b');
+    CHECK(store::is_update(site, r));
+    site.version = "1.0";
+    CHECK(store::is_update(site, r)); // (another file under the same name: uploaded later)
+    site.version = "0.9";
+    CHECK(!store::is_update(site, r));
+    site.version = "1.1", site.sha256 = kSum;
+    CHECK(!store::is_update(site, r)); // (the same file)
+    site.sha256 = std::string(64, 'b'), site.id = 12;
+    CHECK(!store::is_update(site, r));
+    site.id = 13, site.slug = "bmw-m3-e30";
+    CHECK(!store::is_update(site, r));
+}
+
+#if !defined(_WIN32)
+
+namespace {
+
+namespace fs = std::filesystem;
+
+// The site: its answers by path. A file may be cut off (`cut` bytes sent, then the connection closed) the first times it is asked.
+class Site {
+public:
+    struct Answer {
+        int status = 200;
+        std::string body, headers;
+        size_t cut = 0; // > 0: where the first `cuts` answers end
+        int cuts = 0;
+        int slow_ms = 0; // before each 1000 bytes
+    };
+    std::map<std::string, Answer> answers;
+    std::atomic<int> asked{0}, ranged{0};
+    std::string address;
+
+    Site() {
+        fd_ = ::socket(AF_INET, SOCK_STREAM, 0);
+        sockaddr_in a{};
+        a.sin_family = AF_INET, a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        socklen_t n = sizeof a;
+        CHECK(::bind(fd_, reinterpret_cast<sockaddr*>(&a), n) == 0 && ::listen(fd_, 16) == 0);
+        ::getsockname(fd_, reinterpret_cast<sockaddr*>(&a), &n);
+        address = "http://127.0.0.1:" + std::to_string(ntohs(a.sin_port));
+        thread_ = std::thread([this] {
+            for (int c; (c = ::accept(fd_, nullptr, nullptr)) >= 0; ::close(c)) serve(c);
+        });
+    }
+    ~Site() { stop(); }
+    void stop() {
+        if (fd_ < 0) return;
+        ::shutdown(fd_, SHUT_RDWR);
+        thread_.join();
+        ::close(fd_), fd_ = -1;
+    }
+
+private:
+    void serve(int c) {
+        std::string in;
+        char part[1024];
+        while (in.find("\r\n\r\n") == std::string::npos) {
+            const ssize_t n = ::recv(c, part, sizeof part, 0);
+            if (n <= 0) return;
+            in.append(part, size_t(n));
+        }
+        ++asked;
+        const size_t from = in.find(' ') + 1;
+        const auto it = answers.find(in.substr(from, in.find(' ', from) - from));
+        Answer none{404, R"({"error":"not found"})", "", 0, 0, 0};
+        Answer& a = it == answers.end() ? none : it->second;
+        size_t start = 0;
+        if (const size_t r = in.find("Range: bytes="); r != std::string::npos && a.status == 200) start = size_t(std::atoll(in.c_str() + r + 13)), ++ranged;
+        const std::string body = a.body.substr(std::min(start, a.body.size()));
+        std::string out = "HTTP/1.1 " + std::to_string(start ? 206 : a.status) + " X\r\nConnection: close\r\nContent-Length: " + std::to_string(body.size()) + "\r\n" + a.headers + "\r\n";
+        const size_t head = out.size();
+        out += body;
+        if (a.cuts > 0) --a.cuts, out.resize(std::min(out.size(), head + a.cut));
+        for (size_t at = 0; at < out.size();) {
+            const ssize_t n = ::send(c, out.data() + at, std::min<size_t>(out.size() - at, a.slow_ms ? 1000 : 60000), MSG_NOSIGNAL);
+            if (n <= 0) return;
+            at += size_t(n);
+            if (a.slow_ms) std::this_thread::sleep_for(std::chrono::milliseconds(a.slow_ms));
+        }
+    }
+    int fd_ = -1;
+    std::thread thread_;
+};
+
+struct Rig {
+    Site site;
+    fs::path dir;
+    std::string data, mods;
+    std::unique_ptr<store::Store> store;
+
+    explicit Rig(const char* name) : dir(fs::temp_directory_path() / (std::string("gt4r-store-") + name + std::to_string(::getpid()))) {
+        fs::remove_all(dir);
+        fs::create_directories(dir / "mods");
+        data = dir.string() + "/", mods = data + "mods";
+        open();
+    }
+    ~Rig() {
+        store.reset();
+        std::error_code ec;
+        fs::remove_all(dir, ec);
+    }
+    void open() { store.reset(), store = std::make_unique<store::Store>(data, mods, site.address); }
+
+    // A mod with one version on the site.
+    Mod offer(int id, const std::string& version, const std::string& folder = "bmw-m3/", size_t weight = 3000) {
+        std::string heavy;
+        u32 x = u32(id);
+        for (size_t i = 0; i < weight; ++i) x = x * 1103515245 + 12345, heavy += char(x >> 16); // (does not shrink)
+        const std::string ini = "[mod]\nname = BMW M3\nversion = " + version + "\n";
+        const auto bytes = [](const std::string& s) { return Bytes(s.begin(), s.end()); };
+        const Bytes zip = gt3r::write_zip({{folder + "mod.ini", bytes(ini)}, {folder + "files/a.bin", bytes(heavy)}});
+        Site::Answer a;
+        a.body.assign(zip.begin(), zip.end());
+        site.answers["/api/v1/versions/" + std::to_string(id) + "/download"] = a;
+        Mod m;
+        m.id = id, m.slug = "bmw-m3", m.name = "BMW M3", m.version = version, m.size = zip.size(), m.sha256 = gt3r::sha256_hex(zip);
+        return m;
+    }
+    Site::Answer& file(int id) { return site.answers["/api/v1/versions/" + std::to_string(id) + "/download"]; }
+
+    bool until(const std::function<bool()>& done, bool may_install = true, int seconds = 20) {
+        for (int i = 0; i < seconds * 200; ++i) {
+            store->poll(may_install);
+            if (done()) return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        return false;
+    }
+    store::Job::Stage run(const Mod& m, std::vector<std::string> before = {}) {
+        store->install(m, std::move(before));
+        CHECK(until([&] { return store->job(m.slug)->ended() || store->job(m.slug)->stage == store::Job::Stage::Asking; }));
+        return store->job(m.slug)->stage;
+    }
+    std::string error() { return store->job("bmw-m3")->error; }
+    std::string version() const {
+        const auto t = host::read_text(mods + "/bmw-m3/mod.ini");
+        return t ? t->substr(t->find("version = ") + 10, 3) : "";
+    }
+    // Nothing of a download or a half unpacked mod is left beside the mods.
+    bool tidy() const { return !fs::exists(dir / "mods-store-staging") && (!fs::exists(dir / "mods-download") || fs::is_empty(dir / "mods-download")); }
+};
+using Stage = store::Job::Stage;
+
+// (a system without libcurl cannot run these: the runner has it)
+bool no_curl() {
+    http::Client c;
+    std::string out;
+    const http::Response r = http::get_text(c, "http://127.0.0.1:1/", 10, out, [] { return false; });
+    if (r.error.find("libcurl") == std::string::npos) return false;
+    std::printf("  no libcurl on this system: skipped\n");
+    return true;
+}
+
+} // namespace
+
+TEST(store_installs_a_mod_and_its_update) {
+    if (no_curl()) return;
+    Rig t("install");
+    const Mod one = t.offer(1, "1.0"), two = t.offer(2, "1.1");
+    CHECK(t.run(one) == Stage::Installed);
+    CHECK(t.store->take_installed() && !t.store->take_installed());
+    CHECK(t.version() == "1.0" && t.tidy());
+    const std::optional<store::Record> r = store::read_record(*host::read_text(t.mods + "/bmw-m3/" + store::kRecordFile));
+    CHECK(r && r->id == 1 && r->slug == "bmw-m3" && r->version == "1.0" && r->own_version == "1.0" && r->sha256 == one.sha256);
+    CHECK(store::is_update(two, *r));
+    CHECK(t.run(two) == Stage::Installed); // (its own folder: nothing to ask)
+    CHECK(t.version() == "1.1" && t.tidy());
+    CHECK(store::read_record(*host::read_text(t.mods + "/bmw-m3/" + store::kRecordFile))->id == 2);
+    // An update whose folder has another name takes the old one's place.
+    const Mod three = t.offer(3, "1.2", "bmw-m3-v12/");
+    CHECK(t.run(three, {"bmw-m3"}) == Stage::Installed);
+    CHECK(!fs::exists(t.mods + "/bmw-m3") && fs::exists(t.mods + "/bmw-m3-v12/files/a.bin"));
+}
+
+TEST(store_asks_before_it_replaces_a_mod_installed_by_hand) {
+    if (no_curl()) return;
+    Rig t("hand");
+    fs::create_directories(t.mods + "/bmw-m3");
+    CHECK(host::write_text(t.mods + "/bmw-m3/mod.ini", "[mod]\nname = Mine\nversion = 0.5\n"));
+    const Mod one = t.offer(1, "1.0");
+    CHECK(t.run(one) == Stage::Asking);
+    CHECK(t.store->job("bmw-m3")->replaces == std::vector<std::string>{"Mine 0.5"});
+    t.store->answer("bmw-m3", false);
+    CHECK(t.store->job("bmw-m3")->stage == Stage::Cancelled && t.version() == "0.5" && t.tidy());
+    CHECK(t.run(one) == Stage::Asking);
+    t.store->answer("bmw-m3", true);
+    CHECK(t.until([&] { return t.store->job("bmw-m3")->ended(); }));
+    CHECK(t.version() == "1.0");
+}
+
+TEST(store_failed_updates_keep_the_old_version) {
+    if (no_curl()) return;
+    Rig t("failed");
+    CHECK(t.run(t.offer(1, "1.0")) == Stage::Installed);
+    Mod bad = t.offer(2, "1.1");
+    t.file(2).body[t.file(2).body.size() / 2] ^= 1;
+    CHECK(t.run(bad) == Stage::Failed && t.error().find("damaged") != std::string::npos);
+    CHECK(t.version() == "1.0" && t.tidy());
+    bad = t.offer(3, "1.2");
+    t.file(3).body += "more";
+    CHECK(t.run(bad) == Stage::Failed && t.version() == "1.0" && t.tidy());
+    bad = t.offer(4, "1.3");
+    t.site.answers.erase("/api/v1/versions/4/download");
+    CHECK(t.run(bad) == Stage::Failed && t.error().find("no longer on the site") != std::string::npos);
+    // Not a mod: an archive with nothing of the game's in it, and one that reaches out of its folder.
+    for (const char* name : {"readme.txt", "../out/mod.ini"}) {
+        const Bytes zip = gt3r::write_zip({{name, Bytes{'h', 'i'}}});
+        bad.id = 5, bad.size = zip.size(), bad.sha256 = gt3r::sha256_hex(zip);
+        t.file(5).body.assign(zip.begin(), zip.end());
+        CHECK(t.run(bad) == Stage::Failed && t.error().find("cannot be installed by the game") != std::string::npos);
+    }
+    bad = t.offer(6, "1.4");
+    bad.size = 1ull << 60; // (no disk has this)
+    CHECK(t.run(bad) == Stage::Failed && t.error().find("free space") != std::string::npos);
+    CHECK(t.version() == "1.0" && t.tidy() && !fs::exists(t.dir / "out"));
+}
+
+TEST(store_goes_on_with_a_broken_download) {
+    if (no_curl()) return;
+    Rig t("resume");
+    const Mod m = t.offer(1, "1.0", "bmw-m3/", 200000);
+    t.file(1).cut = 70000, t.file(1).cuts = 2;
+    CHECK(t.run(m) == Stage::Installed);
+    CHECK(t.site.asked == 3 && t.site.ranged == 2 && t.version() == "1.0");
+}
+
+TEST(store_cancels_a_download) {
+    if (no_curl()) return;
+    Rig t("cancel");
+    const Mod m = t.offer(1, "1.0", "bmw-m3/", 300000);
+    t.file(1).slow_ms = 10;
+    t.store->install(m);
+    CHECK(t.until([&] { return t.store->job("bmw-m3")->done() > 5000; }));
+    t.store->cancel("bmw-m3");
+    CHECK(t.until([&] { return t.store->job("bmw-m3")->ended(); }, true, 5));
+    CHECK(t.store->job("bmw-m3")->stage == Stage::Cancelled && t.version().empty() && t.tidy());
+    // The game closed in the middle: nothing is left at the next start.
+    t.store->install(m);
+    CHECK(t.until([&] { return t.store->job("bmw-m3")->done() > 5000; }));
+    t.open();
+    CHECK(t.tidy() && t.version().empty());
+}
+
+TEST(store_waits_with_the_install_until_it_may) {
+    if (no_curl()) return;
+    Rig t("race");
+    t.store->install(t.offer(1, "1.0"));
+    CHECK(t.until([&] { return t.store->job("bmw-m3")->stage == Stage::Ready; }, false));
+    t.store->poll(false);
+    CHECK(t.version().empty());
+    CHECK(t.until([&] { return t.store->job("bmw-m3")->ended(); }));
+    CHECK(t.version() == "1.0");
+}
+
+TEST(store_lists_pages_and_goes_offline) {
+    if (no_curl()) return;
+    Rig t("list");
+    // A site without the store's own route: page after page.
+    std::string second = entry("");
+    second.replace(second.find("bmw-m3"), 6, "second");
+    t.site.answers["/api/v1/mods?game=gt4r"] = {200, "[" + entry("") + "]", "x-gtmods-next-cursor: 99\r\n", 0, 0, 0};
+    t.site.answers["/api/v1/mods?game=gt4r&before=99"] = {200, "[" + second + "," + entry("") + "]", "", 0, 0, 0};
+    t.store->refresh();
+    CHECK(t.until([&] { return !t.store->loading(); }));
+    CHECK(t.store->list() == store::Store::List::Ready && t.store->mods().size() == 2 && t.store->find("second") && !t.store->find("third"));
+    // The store's own route, once the site has it.
+    t.site.answers["/api/v1/store/gt4r"] = {200, "{\"mods\":[" + entry(",\"author\":\"maker\"") + "]}", "", 0, 0, 0};
+    t.store->refresh();
+    CHECK(t.until([&] { return !t.store->loading(); }));
+    CHECK(t.store->mods().size() == 1 && t.store->mods()[0].author == "maker");
+    // An answer that is none, then no site at all: the list stays, with the reason beside it.
+    t.site.answers["/api/v1/store/gt4r"].body = "<html>";
+    t.store->refresh();
+    CHECK(t.until([&] { return !t.store->loading(); }));
+    CHECK(t.store->mods().size() == 1 && !t.store->list_error().empty());
+    t.site.stop();
+    t.store->refresh();
+    CHECK(t.until([&] { return !t.store->loading(); }));
+    CHECK(t.store->mods().size() == 1 && t.store->list_error().find("online") != std::string::npos);
+    // The next start has it at once; a start with none kept says why.
+    t.open();
+    t.store->open_saved(true);
+    CHECK(t.until([&] { return !t.store->loading(); }));
+    CHECK(t.store->list() == store::Store::List::Ready && t.store->mods().size() == 1);
+    fs::remove(t.dir / "mod-store-list.json");
+    t.open();
+    t.store->open_saved(true);
+    CHECK(t.until([&] { return t.store->list() == store::Store::List::Failed; }));
+    CHECK(t.store->list_error().find("online") != std::string::npos);
+}
+
+TEST(store_pictures_that_are_missing_do_no_harm) {
+    if (no_curl()) return;
+    Rig t("pictures");
+    t.site.answers["/api/v1/versions/1/thumbnail"] = {200, "<html>", "", 0, 0, 0};
+    store::Picture p;
+    for (const store::PictureKey key : {store::PictureKey{1, 0}, store::PictureKey{2, 0}, store::PictureKey{2, 3}}) {
+        CHECK(t.store->picture(key, p) == store::Store::PictureState::Loading);
+        CHECK(t.until([&] { return t.store->picture(key, p) == store::Store::PictureState::Missing; }));
+    }
+    CHECK(t.site.asked == 3);
+}
+
+#endif
