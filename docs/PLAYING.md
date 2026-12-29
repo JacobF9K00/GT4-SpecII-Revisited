@@ -811,7 +811,8 @@ game. It needs an internet connection. The mods are made by players and are not 
 - **Mods you installed by hand** are followed as well, without downloading them again: the game compares their cars and files with the
   site's list. An exact copy of the site's file is known for certain; an older version is shown as an update. When your copy differs and
   its version does not say which is newer, the store says "not the site's file" and leaves the choice to you. Before it replaces a copy
-  you may have changed yourself, it asks. The site is not told what you have.
+  you may have changed yourself, it asks. The site is not told what you have. Folders with
+  only some of a pack's cars are not taken for the pack.
 
 If something fails, the store says why and nothing is changed. On Linux it uses the system's libcurl.
 

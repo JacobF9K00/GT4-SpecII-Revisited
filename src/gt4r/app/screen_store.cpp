@@ -621,15 +621,21 @@ private:
         rows_.action("Look for updates now", s.loading() ? "looking..." : !s.list_error().empty() ? s.list_error() : "", "look", [a] { shop(*a).refresh(); }).bad = !s.loading() && !s.list_error().empty();
         rows_.choice("Look for updates at the start", {"Off", "On"}, ModStore::checks(app), [a](size_t i) { ModStore::set_checks(*a, i == 1); }).help =
             "When the game starts, whether gtmods.site has newer versions of the store's mods you have. Nothing is downloaded by itself.";
+        // What there is to do comes first: updates, then copies that differ from the site's.
+        std::vector<const store::Installed*> order;
+        for (const store::Installed& i : in) order.push_back(&i);
+        const auto rank = [&](const store::Installed* i) { return mod_store().update(app, *i) ? 0 : i->unsure ? 1 : 2; };
+        std::stable_sort(order.begin(), order.end(), [&](const auto* a, const auto* b) { return rank(a) < rank(b); });
         for (const bool from_store : {true, false}) {
             bool headed = false;
-            for (const store::Installed& i : in) {
+            for (const store::Installed* mod : order) {
+                const store::Installed& i = *mod;
                 if (bool(i.record) != from_store) continue;
                 if (!std::exchange(headed, true)) rows_.heading(from_store ? "On gtmods.site" : "Not found on gtmods.site");
                 const std::string label = i.name + (i.version.empty() ? "" : "  " + i.version);
                 if (!from_store) {
                     PageRow& r = rows_.info(label, i.author);
-                    r.help = "The store found no mod of the site's that this one surely is, so it cannot look for updates of it.";
+                    r.help = "No mod of the site's is surely this one, so the store cannot look for updates of it.";
                     continue;
                 }
                 const std::string slug = i.record->slug;
