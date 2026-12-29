@@ -85,6 +85,15 @@ std::vector<Mod> read_mods(const Value& list) {
         m.downloads = v["downloads"].integer();
         if (v.has("pictures")) m.pictures = std::clamp(v["pictures"].integer(), 0, 9);
         m.type = type_of(v["category"].string(), v["collection"].string());
+        for (const Value& f : v["folders"].items()) {
+            if (m.folders.size() == 400) break;
+            ModFolder& to = m.folders.emplace_back();
+            to.id = f["id"].string().substr(0, 48), to.name = f["name"].string().substr(0, kNameLength * 4), to.version = f["version"].string().substr(0, 40);
+            to.print = f["print"].string().substr(0, 32);
+            for (const Value& c : f["cars"].items())
+                if (to.cars.size() < 400) to.cars.push_back(c.string().substr(0, 64));
+            std::sort(to.cars.begin(), to.cars.end());
+        }
         out.push_back(std::move(m));
     }
     return out;
@@ -153,6 +162,16 @@ std::string write_store(const std::vector<Mod>& mods) {
         v.set("category", Value::of_string(kCategories[size_t(m.type)]));
         if (m.type == Type::Rebadged) v.set("collection", Value::of_string("gt4-rebadged"));
         if (m.pictures >= 0) v.set("pictures", Value::of_number(m.pictures));
+        Value folders;
+        for (const ModFolder& f : m.folders) {
+            Value to = Value::empty_object();
+            to.set("id", Value::of_string(f.id)), to.set("name", Value::of_string(f.name)), to.set("version", Value::of_string(f.version)), to.set("print", Value::of_string(f.print));
+            Value cars;
+            for (const std::string& c : f.cars) cars.push(Value::of_string(c));
+            if (!f.cars.empty()) to.set("cars", std::move(cars));
+            folders.push(std::move(to));
+        }
+        if (!m.folders.empty()) v.set("folders", std::move(folders));
         list.push(std::move(v));
     }
     Value out = Value::empty_object();

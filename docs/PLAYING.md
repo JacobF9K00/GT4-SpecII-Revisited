@@ -805,11 +805,13 @@ game. It needs an internet connection. The mods are made by players and are not 
 - **Installing:** a bar shows the download. You can leave the store meanwhile, and several mods wait in a line. A downloaded mod is
   installed when the store or the R-Spec Menu is open, never during a race. Large ones ask first, and need about twice their size
   in free space.
-- **Updates:** the game remembers what the store installed. When there are newer versions, the store's tile in the R-Spec Menu says so
+- **Updates:** the game knows which of your mods are on the site. When there are newer versions, the store's tile in the R-Spec Menu says so
   ("Mod store: 2 updates"). The Installed tab lists them: update one with Square, or all at once. Nothing is updated without you, and your old
   version stays until the new one is downloaded and checked. **Look for updates at the start** turns the check off.
-- **Mods you installed by hand** are listed, but their version on the site is not known. Install one from the store to have it
-  followed: it asks before it replaces yours.
+- **Mods you installed by hand** are followed as well, without downloading them again: the game compares their cars and files with the
+  site's list. An exact copy of the site's file is known for certain; an older version is shown as an update. When your copy differs and
+  its version does not say which is newer, the store says "not the site's file" and leaves the choice to you. Before it replaces a copy
+  you may have changed yourself, it asks. The site is not told what you have.
 
 If something fails, the store says why and nothing is changed. On Linux it uses the system's libcurl.
 

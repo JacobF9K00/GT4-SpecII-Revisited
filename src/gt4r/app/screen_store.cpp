@@ -35,6 +35,7 @@ constexpr int kColumns = 3, kLines = 3, kCards = kColumns * kLines; // (projects
 constexpr int kInstalledTab = store::kTypes;
 constexpr u64 kLarge = 300'000'000; // asked about before it is downloaded
 constexpr const char* kDisclaimer = "Mods are made by players and are not tested by GT4 R-Spec.";
+constexpr const char* kOwnChanges = "If you changed something in its folder yourself, that is lost.";
 
 std::string date_text(const std::string& d) { // "2026-12-20" as "20 Dec 2026"
     static constexpr const char* kMonths[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
@@ -277,6 +278,10 @@ private:
             stages_.erase(mod.slug), message_.clear();
             shop(app).install(mod, in ? in->folders : std::vector<std::string>{});
         };
+        // A copy installed by hand, not known to be the site's own file: what the player changed in it would be lost.
+        if (const store::Installed* in = mod_store().installed(app, mod.slug); in && in->by_hand)
+            return question_.ask("Replace your " + in->name + "?", {"You installed it by hand. The site's version " + mod.version + " (" + store::size_text(mod.size) + ") takes its place.", kOwnChanges},
+                                 "Replace", "Keep mine", start);
         if (mod.size < kLarge) return start();
         question_.ask("Download " + store::size_text(mod.size) + "?", {mod.name, "It needs about " + store::size_text(mod.size * 2) + " of free space while it is installed. You can leave the store meanwhile."},
                       "Download", "Cancel", start);
@@ -472,7 +477,7 @@ private:
         if (const store::Job* j = shop(app).job(m.slug); j && (!j->ended() || j->stage == Stage::Failed)) return job_text(*j, false);
         const store::Installed* in = mod_store().installed(app, m.slug);
         if (!in) return {};
-        return mod_store().update(app, *in) ? "Installed: " + in->version + ", an update is out" : "Installed";
+        return mod_store().update(app, *in) ? "Installed: " + (in->version.empty() ? "an older version" : in->version) + ", an update is out" : in->unsure ? "Installed, not the site's file" : "Installed";
     }
     // A mod's page, asked for once the cursor rests on it.
     const store::Store::Page* peek(App& app, const Mod& m) { return rested_ > 0.35 ? &shop(app).page(m) : nullptr; }
@@ -550,6 +555,9 @@ private:
             if (act == Act::Install) rows_.action(j && j->stage == Stage::Failed ? "Try again" : "Install", store::size_text(m.size), "install it", [this, a, m] { install(*a, m); });
             else if (act == Act::Update) rows_.action("Update", in->version + "  to  " + m.version, "update it", [this, a, m] { install(*a, m); }).help = "The version you have stays until the new one is downloaded and checked.";
             else rows_.info("Installed", in->version);
+            if (in && in->unsure && act == Act::None)
+                rows_.action("Get the site's version", store::size_text(m.size), "replace yours", [this, a, m] { install(*a, m); }).help =
+                    "Your copy is not the same as the site's, and its version does not say which is newer.";
             if (in) rows_.action("Remove", "", "remove it", [this, a, i = *in] { remove(*a, i); });
         }
         rows_.action("Web page", "gtmods.site", "open it", [this, m] {
@@ -591,13 +599,16 @@ private:
         const std::vector<store::Installed>& in = mod_store().installed(app);
         const auto mark = [this](const std::string& slug) { row_slugs_.resize(rows_.rows.size()), row_slugs_.back() = slug; };
         std::vector<Mod> updates;
+        bool by_hand = false;
         for (const store::Installed& i : in)
-            if (const Mod* m = mod_store().update(app, i); m && act_of(app, *m) == Act::Update) updates.push_back(*m);
+            if (const Mod* m = mod_store().update(app, i); m && act_of(app, *m) == Act::Update) updates.push_back(*m), by_hand |= i.by_hand;
         if (updates.size() > 1) {
             u64 size = 0;
             for (const Mod& m : updates) size += m.size;
-            rows_.action("Update all " + std::to_string(updates.size()), store::size_text(size), "update them", [this, a, updates, size] {
-                question_.ask("Update " + std::to_string(updates.size()) + " mods?", {store::size_text(size) + " to download, one after the other.", "Each keeps its old version until the new one is downloaded and checked."},
+            rows_.action("Update all " + std::to_string(updates.size()), store::size_text(size), "update them", [this, a, updates, size, by_hand] {
+                std::vector<std::string> lines{store::size_text(size) + " to download, one after the other.", "Each keeps its old version until the new one is downloaded and checked."};
+                if (by_hand) lines.push_back("If you changed something in a mod's folder yourself, that is lost.");
+                question_.ask("Update " + std::to_string(updates.size()) + " mods?", std::move(lines),
                               "Update", "Cancel", [this, a, updates] {
                                   message_.clear();
                                   for (const Mod& m : updates) {
@@ -614,11 +625,11 @@ private:
             bool headed = false;
             for (const store::Installed& i : in) {
                 if (bool(i.record) != from_store) continue;
-                if (!std::exchange(headed, true)) rows_.heading(from_store ? "From the store" : "Installed by hand: the store does not follow these");
+                if (!std::exchange(headed, true)) rows_.heading(from_store ? "On gtmods.site" : "Not found on gtmods.site");
                 const std::string label = i.name + (i.version.empty() ? "" : "  " + i.version);
                 if (!from_store) {
                     PageRow& r = rows_.info(label, i.author);
-                    r.help = "Its version on the site is not known. Install it from the store to have it followed.";
+                    r.help = "The store found no mod of the site's that this one surely is, so it cannot look for updates of it.";
                     continue;
                 }
                 const std::string slug = i.record->slug;
@@ -626,12 +637,13 @@ private:
                 const Mod* newer = mod_store().update(app, i);
                 const store::Job* j = s.job(slug);
                 const bool busy = j && !j->ended();
-                PageRow& r = rows_.action(label, busy ? job_text(*j, false) : newer ? "Update: " + newer->version + "  (" + store::size_text(newer->size) + ")" : site ? "up to date" : s.list() == store::Store::List::Ready ? "not on the site now" : "",
+                PageRow& r = rows_.action(label, busy ? job_text(*j, false) : newer ? "Update: " + newer->version + "  (" + store::size_text(newer->size) + ")" : i.unsure ? "not the site's file" : site ? "up to date" : s.list() == store::Store::List::Ready ? "not on the site now" : "",
                                           "details", [this, slug] { open_mod(slug); });
                 if (j && j->stage == Stage::Failed) r.value = "Not updated", r.help = j->error;
                 if (busy) r.other = [a, slug] { shop(*a).cancel(slug); }, r.other_hint = "cancel";
                 else if (newer) r.other = [this, a, m = *newer] { install(*a, m); }, r.other_hint = "update";
                 else r.other = [this, a, i] { remove(*a, i); }, r.other_hint = "remove";
+                if (i.unsure && !newer && !busy && r.help.empty()) r.help = "It is on the site, but your copy differs from it, and its version does not say which is newer.";
                 mark(slug);
             }
         }

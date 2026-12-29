@@ -26,7 +26,7 @@ and followed for newer versions. R-Spec Menu > Setup > Mod store, or Settings > 
 | `GET /api/v1/versions/<id>/download` | the ZIP |
 
 The site is never told what is installed: the whole list is taken and compared here. It is kept in the data folder
-(`mod-store-list.json`). Opening the page asks again. At the game's start it is asked only when a mod from the store is installed,
+(`mod-store-list.json`). Opening the page asks again. At the game's start it is asked only when a mod is installed,
 `[store] update_check` is not `off`, and the kept list is over 12 hours old.
 
 Mods of another game, and entries with an odd slug, size, id or checksum, are left out.
@@ -53,12 +53,35 @@ Each folder the store installs gets a small file, `.gtmods-store.json`: the site
 checksum, and the version the folder's own `mod.ini` had. It goes away with the folder.
 
 - An update is a version on the site with a higher id and another checksum, whose name is not an older version's.
-- A folder without the file was installed by hand: it is listed as such, and no version is guessed for it. So is one whose `mod.ini` has
-  another version than at the install (it was changed by hand).
+- A folder without the file was installed by hand, or changed by hand since (its `mod.ini` has another version). It is compared with the
+  site's list: next section.
 - Installing over a folder that did not come from the same mod asks first.
 - When a new version's folder has another name, the old folder is removed after the new one is in.
 - Nothing is ever downloaded or updated without the player's choice. The notice is the store's tile in the R-Spec Menu, which reads
   "Mod store: 2 updates", and the row in Settings > Mods.
+
+## Mods installed by hand
+
+They are followed too, without a download (`src/gt4r/store/match.*`, on a thread, whenever the mods folder or the list changes). The
+site's list has, for each mod's newest archive, the folders the game would make of it:
+
+`"folders":[{"id":"bmw_m3","name":"BMW M3","version":"1.0","print":"2f73...","cars":["bmw_m3"]}]`
+
+`print` is the first half of the SHA-256 of the sorted lines `path<tab>size<newline>` of the folder's files, without `mod.ini` (the game
+writes the mods' order in it) and hidden files. `cars` are the labels of its `cars/*.ini`. The site makes them in its `modfolders` package;
+both sides have a test with the same folder and print.
+
+| A folder here | Counts as |
+| --- | --- |
+| has the print of a site's folder | that version, for certain. It is remembered in `mod-store-known.json` in the data folder, so a later upload is seen as an update even when its author did not raise the version in `mod.ini` |
+| has the same cars (or some of them, and the same folder or mod name), or for a mod without cars the same folder **and** mod name | that mod. An update when its `mod.ini` has a lower version than the site's; else "not the site's file", without a claim which is newer |
+| matches several mods | the one most of whose folders are here (a car on its own, or in a pack); none when they are equal |
+| matches none | listed under "Not found on gtmods.site" |
+
+- Mods whose folders the site has not said are matched by their exact name, when only one has it.
+- Nothing is written into the folders. Folders named `dl-...` (cars fetched for a race online) are left alone.
+- Replacing a copy that is not certainly the site's own file asks first: the player's own changes would be lost. When the new version's
+  folder has another name, an old folder installed by hand is only removed if it has cars; wheels may be another mod's too.
 
 ## Checks
 

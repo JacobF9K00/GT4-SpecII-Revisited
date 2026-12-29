@@ -393,7 +393,7 @@ void Store::download(Job& j) {
         std::vector<std::string> replaces;
         std::shared_ptr<Pending> pending = std::make_shared<Pending>();
     };
-    files_.add([this, mod = j.mod, progress = j.progress, dir = data_dir_ + "mods-download", mods_dir = mods_dir_,
+    files_.add([this, mod = j.mod, before = j.before, progress = j.progress, dir = data_dir_ + "mods-download", mods_dir = mods_dir_,
                 url = site_ + "/api/v1/versions/" + std::to_string(j.mod.id) + "/download"](http::Client& client, const Worker::Stop& quit) -> Worker::Done {
         auto a = std::make_shared<Answer>();
         const auto stop = [&] { return quit() || progress->cancel; };
@@ -413,7 +413,7 @@ void Store::download(Job& j) {
             if (p.zip) p.plan = gt3r::plan_mod_install(*p.zip, mod.slug + ".zip", mods_dir, &error);
             if (!p.plan) return void(a->error = "This one cannot be installed by the game: " + error + ". Its web page may say how it is used.");
             for (const gt3r::ArchiveMod& m : p.plan->mods) {
-                if (!m.replaces) continue;
+                if (!m.replaces || std::find(before.begin(), before.end(), m.id) != before.end()) continue; // (known as this mod)
                 const std::optional<Record> r = record_of(mods_dir + "/" + m.id);
                 if (r && r->slug == mod.slug && r->own_version == m.installed_version) continue;
                 a->replaces.push_back((m.installed_name.empty() ? m.id : plain_text(m.installed_name)) + (m.installed_version.empty() ? "" : " " + plain_text(m.installed_version)));
@@ -467,7 +467,9 @@ void Store::unpack(Job& j) {
             for (const std::string& id : before) {
                 if (std::find(a->folders.begin(), a->folders.end(), id) != a->folders.end()) continue;
                 const std::optional<Record> r = record_of(mods_dir + "/" + id);
-                if (r && r->slug == mod.slug && !gt3r::remove_mod_folder(mods_dir, id, &error)) LOG_WARN("Mod store: %s", error.c_str());
+                // (one installed by hand: only with cars, which the game would have twice; another mod may use the same wheels)
+                const bool ours = r ? r->slug == mod.slug : host::is_dir(mods_dir + "/" + id + "/cars");
+                if (ours && !gt3r::remove_mod_folder(mods_dir, id, &error)) LOG_WARN("Mod store: %s", error.c_str());
             }
         } else a->error = error.empty() ? "unknown trouble" : error;
         pending.reset();

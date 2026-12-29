@@ -5,6 +5,7 @@
 
 #include "base/sha256.h"
 #include "gt4r/save/host_files.h"
+#include "gt4r/store/match.h"
 #include "gt4r/store/store.h"
 #include "vfs/mod_archive.h"
 
@@ -58,6 +59,10 @@ TEST(store_list_reads_the_sites_answer) {
     // (kept for the next start: read back the same)
     const std::vector<Mod> again = store::parse_store(store::write_store(mods));
     CHECK(again.size() == 1 && again[0].slug == "bmw-m3" && again[0].sha256 == kSum && again[0].author == "maker" && again[0].type == store::Type::Cars && again[0].pictures == 3);
+    // The folders of a mod, when the site says them.
+    const std::string with = R"({"mods":[)" + entry(R"(,"folders":[{"id":"m3","name":"M3","version":"1.0","print":"ab","cars":["z","a"]},{"id":"w"}])") + "]}";
+    for (const std::vector<Mod>& m : {store::parse_store(with), store::parse_store(store::write_store(store::parse_store(with)))})
+        CHECK(m.at(0).folders.size() == 2 && m[0].folders[0].id == "m3" && m[0].folders[0].print == "ab" && m[0].folders[0].cars == (std::vector<std::string>{"a", "z"}) && m[0].folders[1].cars.empty());
     // The route of a site without the store's own.
     const std::vector<Mod> page = store::parse_mods_page("[" + entry("") + "]");
     CHECK(page.size() == 1 && page[0].author.empty() && page[0].pictures == -1);
@@ -210,6 +215,116 @@ TEST(store_records_tell_what_came_from_where) {
     CHECK(!store::is_update(site, r));
     site.id = 13, site.slug = "bmw-m3-e30";
     CHECK(!store::is_update(site, r));
+}
+
+// ---- Mods installed by hand, compared with the site's list
+
+namespace {
+
+Mod with_folders(int id, const std::string& slug, const std::string& version, std::vector<store::ModFolder> folders) {
+    Mod m;
+    m.id = id, m.slug = slug, m.name = "Mod " + slug, m.version = version, m.sha256 = std::string(64, char('a' + id % 6)), m.folders = std::move(folders);
+    return m;
+}
+
+} // namespace
+
+TEST(store_match_print) {
+    // The same folder and print as the site's test (GT Mod Manager, modfolders_test.go).
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "gt4r-store-print";
+    std::filesystem::remove_all(dir);
+    for (const char* sub : {"cars", "models"}) std::filesystem::create_directories(dir / sub);
+    const auto write = [&](const char* name, const char* text) { CHECK(host::write_text((dir / name).string(), text)); };
+    write("mod.ini", "[mod]\nname = My car\nversion = 1.0 ; first\n");
+    write("cars/a.ini", "[car]\nlabel = My_Car ; its name\n"), write("models/b.glb", "BB"), write(".gtmods-store.json", "{}");
+    store::LocalFolder f{"my_car", dir.string(), "", "", "", {}};
+    store::look(f);
+    CHECK(f.name == "My car" && f.version == "1.0" && f.cars == std::vector<std::string>{"my_car"});
+    CHECK(f.print == "2f73b0a09216338fcff634029f64ffb6");
+    write("mod.ini", "[mod]\nversion = 2\npriority = 4\n");
+    store::look(f);
+    CHECK(f.print == "2f73b0a09216338fcff634029f64ffb6");
+    write("models/b.glb", "BBB");
+    store::look(f);
+    CHECK(f.print != "2f73b0a09216338fcff634029f64ffb6");
+    std::filesystem::remove_all(dir);
+}
+
+TEST(store_match_finds_mods_installed_by_hand) {
+    using Fit = store::Match::Fit;
+    std::vector<Mod> site;
+    site.push_back(with_folders(10, "m3", "1.1", {{"m3", "BMW M3", "1.1", "p-m3", {"m3"}}, {"m3_wheels", "BMW M3 rims", "1.1", "p-w", {}}}));
+    site.push_back(with_folders(11, "clio", "1.2", {{"clio", "Clio", "1.0", "p-clio", {"clio"}}}));
+    site.push_back(with_folders(12, "event", "1.0", {{"my_event", "Long race", "", "p-event", {}}}));
+    store::KnownFolders known;
+    const auto one = [&](store::LocalFolder f) -> std::optional<store::Match> {
+        const auto found = store::match_folders(site, {f}, known);
+        return found.count(f.id) ? std::optional(found.at(f.id)) : std::nullopt;
+    };
+    // The same content, whatever the folder is called.
+    auto m = one({"renamed", "", "x", "1.1", "p-m3", {"m3"}});
+    CHECK(m && m->fit == Fit::Same && m->record.slug == "m3" && m->record.id == 10 && m->record.version == "1.1" && known.count("renamed"));
+    // The same car with a lower version, by its own file's or by the site's name for it.
+    m = one({"m3", "", "BMW M3", "1.0", "old", {"m3"}});
+    CHECK(m && m->fit == Fit::Older && m->record.id == 0 && m->record.version == "1.0" && store::is_update(site[0], m->record));
+    m = one({"clio", "", "Clio", "1.0", "old", {"clio"}});
+    CHECK(m && m->fit == Fit::Older);
+    // The same car and version but another content, a higher version, or none: nothing is claimed.
+    for (const char* version : {"1.1", "2.0", ""}) {
+        m = one({"m3", "", "BMW M3", version, "own", {"m3"}});
+        CHECK(m && m->fit == Fit::Unsure);
+    }
+    // Without cars the folder's and the mod's names have to agree.
+    CHECK(one({"m3_wheels", "", "BMW M3 rims", "1.0", "old", {}})->fit == Fit::Older);
+    CHECK(!one({"my_event", "", "Another race", "1.0", "x", {}}) && !one({"other", "", "Long race", "1.0", "x", {}}));
+    CHECK(!one({"m3", "", "Not a car", "1.0", "x", {}}) && !one({"m3", "", "BMW M3", "1.0", "x", {"m3_csl"}}));
+
+    // What once was the site's file is known for good: its author may forget to raise the version.
+    known.clear();
+    CHECK(one({"m3", "", "BMW M3", "1.1", "p-m3", {"m3"}})->fit == Fit::Same);
+    known = store::read_known(store::write_known(known));
+    CHECK(known.size() == 1 && store::read_known("{").empty() && store::read_known("[]").empty());
+    site[0] = with_folders(20, "m3", "1.1b", {{"m3", "BMW M3", "1.1", "p-new", {"m3"}}});
+    m = one({"m3", "", "BMW M3", "1.1", "p-m3", {"m3"}});
+    CHECK(m && m->fit == Fit::Same && m->record.id == 10);
+    CHECK(one({"m3", "", "BMW M3", "1.1", "changed", {"m3"}})->fit == Fit::Unsure);
+}
+
+TEST(store_match_tells_a_pack_from_its_cars) {
+    const store::ModFolder a{"a", "A", "1", "pa", {"a"}}, b{"b", "B", "1", "pb", {"b"}};
+    const std::vector<Mod> site{with_folders(1, "single", "1", {a}), with_folders(2, "pack", "1", {a, b}), with_folders(3, "twin-one", "1", {{"t", "T", "1", "pt", {"t"}}}),
+                                with_folders(4, "twin-two", "1", {{"t", "T", "1", "pt", {"t"}}})};
+    const store::LocalFolder la{"a", "", "A", "1", "pa", {"a"}}, lb{"b", "", "B", "1", "pb", {"b"}};
+    store::KnownFolders known;
+    auto m = store::match_folders(site, {la}, known);
+    CHECK(m.size() == 1 && m.at("a").record.slug == "single");
+    m = store::match_folders(site, {la, lb}, known);
+    CHECK(m.size() == 2 && m.at("a").record.slug == "pack" && m.at("b").record.slug == "pack");
+    known.clear();
+    CHECK(store::match_folders(site, {{"t", "", "T", "1", "pt", {"t"}}}, known).empty()); // (two mods equally: not guessed)
+}
+
+TEST(store_match_by_name_where_the_site_says_no_folders) {
+    using Fit = store::Match::Fit;
+    std::vector<Mod> site{with_folders(1, "clio", "1.1", {}), with_folders(2, "one", "1", {}), with_folders(3, "two", "1", {})};
+    site[0].name = "Renault Clio '03", site[1].name = site[2].name = "Same name";
+    store::KnownFolders known;
+    const auto fit = [&](const char* name, const char* version) -> std::optional<Fit> {
+        const auto m = store::match_folders(site, {{"x", "", name, version, "p", {"c"}}}, known);
+        return m.empty() ? std::nullopt : std::optional(m.at("x").fit);
+    };
+    CHECK(fit("Renault Clio 03", "1.0") == Fit::Older && fit("renault clio '03", "1.1") == Fit::Same && fit("Renault Clio '03", "") == Fit::Unsure);
+    CHECK(!fit("Renault Clio", "1.0") && !fit("Same name", "0.1") && !fit("", "1"));
+    CHECK(known.empty());
+}
+
+TEST(store_installed_list_with_matches) {
+    using Link = store::Folder::Link;
+    const store::Record old{0, "m3", "BMW M3", "1.0", "", "1.0"}, same{9, "clio", "Clio", "1", kSum, "1"}, odd{9, "gt", "GT", "", kSum, ""};
+    const std::vector<store::Installed> in = store::installed_mods({{"m3", "M3", "1.0", "", old, Link::Older}, {"m3_wheels", "W", "1.0", "", old, Link::Older}, {"clio", "Clio", "1", "", same, Link::Same}, {"gt", "GT", "", "", odd, Link::Unsure}});
+    CHECK(in.size() == 3);
+    CHECK(in[0].folders.size() == 2 && in[0].by_hand && !in[0].unsure && in[0].version == "1.0");
+    CHECK(!in[1].by_hand && !in[1].unsure && in[2].by_hand && in[2].unsure);
 }
 
 #if !defined(_WIN32)
@@ -388,6 +503,15 @@ TEST(store_asks_before_it_replaces_a_mod_installed_by_hand) {
     t.store->answer("bmw-m3", true);
     CHECK(t.until([&] { return t.store->job("bmw-m3")->ended(); }));
     CHECK(t.version() == "1.0");
+}
+
+TEST(store_updates_a_mod_it_knows_though_installed_by_hand) {
+    if (no_curl()) return;
+    Rig t("known");
+    for (const char* sub : {"bmw-m3", "m3_old/cars", "m3_old_wheels/wheels"}) fs::create_directories(t.mods + "/" + sub);
+    CHECK(host::write_text(t.mods + "/bmw-m3/mod.ini", "[mod]\nname = BMW M3\nversion = 0.5\n"));
+    CHECK(t.run(t.offer(1, "1.0"), {"bmw-m3", "m3_old", "m3_old_wheels"}) == Stage::Installed); // (asked by the page, not again)
+    CHECK(t.version() == "1.0" && !fs::exists(t.mods + "/m3_old") && fs::exists(t.mods + "/m3_old_wheels")); // (other cars may use the wheels)
 }
 
 TEST(store_failed_updates_keep_the_old_version) {

@@ -21,6 +21,12 @@ enum class Type { Cars, Courses, Liveries, Textures, Sounds, Gameplay, Extras, R
 inline constexpr int kTypes = 8;
 const char* type_name(Type t);
 
+// A folder the game makes of a mod's archive, as the site describes it (match.h).
+struct ModFolder {
+    std::string id, name, version, print;
+    std::vector<std::string> cars; // labels, lower case, sorted
+};
+
 struct Mod {
     s64 id = 0; // the newest version's on the site: it grows with every upload
     std::string slug, name, make, version, sha256;
@@ -30,6 +36,7 @@ struct Mod {
     int downloads = 0;
     int pictures = -1; // -1: the list did not say
     Type type = Type::Extras;
+    std::vector<ModFolder> folders; // empty: the list did not say
 };
 
 struct Details {

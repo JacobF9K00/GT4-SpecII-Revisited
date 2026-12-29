@@ -3,8 +3,10 @@
 // The mod store in the app (docs/specs/mod-store.md): the one store::Store, kept while the game runs so that a download goes on when
 // its page is left, what of the mods folder came from it, and the word that there are updates. The page: screen_store.cpp.
 
+#include "gt4r/store/match.h"
 #include "gt4r/store/store.h"
 
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -16,8 +18,8 @@ class Screen;
 
 class ModStore {
 public:
-    // At the start: with mods of the store's installed and [store] update_check not "off", the site's list is looked at (the kept one
-    // when it is under 12 hours old). A player without any never asks the site.
+    // At the start: with mods installed, by the store or by hand, and [store] update_check not "off", the site's list is looked at (the
+    // kept one when it is under 12 hours old). A player without any never asks the site.
     void startup(App& app, bool network = true);
     void poll(App& app); // every frame
     void shutdown();     // before the mods and the renderer go
@@ -38,12 +40,20 @@ public:
     static void set_checks(App& app, bool on);
 
 private:
+    void match(App& app); // the folders installed by hand compared with the site's list, on a thread
+
     std::unique_ptr<store::Store> store_;
     bool may_install_ = false;
     std::vector<store::Installed> installed_;
     u32 generation_ = 0;
     const void* vfs_ = nullptr;
     int updates_ = 0, updates_list_ = -1;
+    std::map<std::string, store::Match> matches_; // by folder
+    u32 matched_generation_ = 0;
+    const void* matched_vfs_ = nullptr;
+    int matched_list_ = -1;
+    bool matching_ = false;
+    std::unique_ptr<store::Worker> matcher_; // (last: its thread ends first)
 };
 
 ModStore& mod_store(); // the process-wide one

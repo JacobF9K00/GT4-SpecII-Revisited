@@ -55,6 +55,7 @@ On gtmods.site such a `.zip` can be installed from the game's mod store. What th
 - A layout **Install a mod** takes. A `.zip` inside a `.zip`, or an archive of tools, is refused with the reason.
 - The same folder name in every version, so that a new version takes the old one's place.
 - A higher `version` in `mod.ini` and on the site with every upload.
+- Car labels that stay the same: players who installed your mod by hand are told of updates by them.
 - At least one picture on the site: it is the mod's card.
 
 ### Layout
