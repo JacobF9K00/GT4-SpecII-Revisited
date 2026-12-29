@@ -302,8 +302,8 @@ def card(i):
 
 def tool(name, x, w, at, more):
     return wide(box(name, (x, 21, w, 22), [
-        color("bg", (0, 0, w, 21), (240, 239, 236), (240, 239, 236), (214, 214, 212), (214, 214, 212)),
-        color("bgf", (0, 0, w, 21), GOLD + (200,), state="focus"),
+        wide(color("bg", (0, 0, w, 21), (240, 239, 236), (240, 239, 236), (214, 214, 212), (214, 214, 212)), 0, more),
+        wide(color("bgf", (0, 0, w, 21), GOLD + (200,), state="focus"), 0, more),
         wide(text("label", (8, 0, w - 16, 21), "", "hm_16", 3, BLACK, 0.9), 0, more)], focus=True), at, more)
 
 

@@ -739,7 +739,6 @@ module RspecProject::RspecRoot
     function showStore(context, fresh)
     {
         var lobby = main::lobby;
-        var pane = Store::Pane;
         var turned = RspecRoot.wide_side != side;
         side = RspecRoot.wide_side;
         var another = fresh || lobby.number("page_serial") != page_serial;
@@ -748,12 +747,12 @@ module RspecProject::RspecRoot
         focus_serial = lobby.number("focus_serial");
         setLabel(Store::Title, lobby.text("title"));
         setLabel(Store::Side, lobby.text("side"));
-        setLabel(pane::title, lobby.text("window"));
-        setLabel(pane::empty, lobby.text("empty"));
-        setLabel(pane::empty2, lobby.text("empty2"));
-        setLabel(pane::Back::label, lobby.text("back"));
-        setLabel(pane::Sort::label, lobby.text("sort"));
-        setLabel(pane::Find::label, lobby.text("find"));
+        setLabel(Store::Pane::title, lobby.text("window"));
+        setLabel(Store::Pane::empty, lobby.text("empty"));
+        setLabel(Store::Pane::empty2, lobby.text("empty2"));
+        setLabel(Store::Pane::Back::label, lobby.text("back"));
+        setLabel(Store::Pane::Sort::label, lobby.text("sort"));
+        setLabel(Store::Pane::Find::label, lobby.text("find"));
         if (another || turned || lobby.listSerial("tabs") != tabs_serial)
         {
             tabs_serial = lobby.listSerial("tabs");
@@ -791,10 +790,10 @@ module RspecProject::RspecRoot
         showInfo();
         // (the bar: of 1000)
         var part = lobby.number("bar_part");
-        pane::base.visible = part < 1000;
-        pane::pinch.visible = part < 1000;
-        pane::pinch.h = GRID_HEIGHT * part / 1000.0;
-        pane::pinch.y = pane::base.y + GRID_HEIGHT * lobby.number("bar_from") / 1000.0;
+        Store::Pane::base.visible = part < 1000;
+        Store::Pane::pinch.visible = part < 1000;
+        Store::Pane::pinch.h = GRID_HEIGHT * part / 1000.0;
+        Store::Pane::pinch.y = Store::Pane::base.y + GRID_HEIGHT * lobby.number("bar_from") / 1000.0;
         var focus = RspecRoot.getFocusedWidget();
         if (another && !fresh && focus != nil && isTab(focus))
             RspecRoot.setFocus(tabBar()["Tab" + lobby.number("tab").toString()]);
@@ -805,7 +804,7 @@ module RspecProject::RspecRoot
             if (count > 0 && lobby.number("cursor") >= 0)
                 RspecRoot.setFocus(cardOf(lobby.number("cursor")));
             else if (another || focus == nil || !focus.visible)
-                RspecRoot.setFocus(pane::Find);
+                RspecRoot.setFocus(Store::Pane::Find);
         }
         seen = nil;
     }
@@ -855,7 +854,6 @@ module RspecProject::RspecRoot
         var lobby = main::lobby;
         var focus = RspecRoot.getFocusedWidget();
         var k = cardIndex(focus);
-        var pane = Store::Pane;
         if (key == PS2_PAD_CTRL_L1 || key == PS2_PAD_CTRL_R1)
         {
             turnTab(key == PS2_PAD_CTRL_L1 ? -1 : 1);
@@ -892,7 +890,7 @@ module RspecProject::RspecRoot
             if (key == KEY_UP)
             {
                 if (k < COLUMNS && lobby.number("bar_from") == 0)
-                    to = pane::Sort;
+                    to = Store::Pane::Sort;
                 else
                     act("", 0, "move", -COLUMNS);
             }
@@ -900,25 +898,25 @@ module RspecProject::RspecRoot
         else if (isTab(focus))
         {
             if (key == KEY_DOWN)
-                to = pane::Sort;
+                to = Store::Pane::Sort;
             if (key == KEY_LEFT || key == KEY_RIGHT)
                 turnTab(key == KEY_LEFT ? -1 : 1);
         }
-        else if (focus == pane::Back)
+        else if (focus == Store::Pane::Back)
         {
             if (key == KEY_UP || key == KEY_LEFT)
-                to = lobby.number("cursor") >= 0 ? cardOf(lobby.number("cursor")) : pane::Find;
+                to = lobby.number("cursor") >= 0 ? cardOf(lobby.number("cursor")) : Store::Pane::Find;
         }
         else
         {
             if (key == KEY_UP)
                 to = Store::Tabs["Tab" + lobby.number("tab").toString()];
             if (key == KEY_DOWN)
-                to = lobby.number("cursor") >= 0 ? cardOf(lobby.number("cursor")) : pane::Back;
-            if (key == KEY_LEFT && focus == pane::Find)
-                to = pane::Sort;
-            if (key == KEY_RIGHT && focus == pane::Sort)
-                to = pane::Find;
+                to = lobby.number("cursor") >= 0 ? cardOf(lobby.number("cursor")) : Store::Pane::Back;
+            if (key == KEY_LEFT && focus == Store::Pane::Find)
+                to = Store::Pane::Sort;
+            if (key == KEY_RIGHT && focus == Store::Pane::Sort)
+                to = Store::Pane::Find;
         }
         if (to != nil)
         {

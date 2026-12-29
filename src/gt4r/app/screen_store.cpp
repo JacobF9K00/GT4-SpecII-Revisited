@@ -125,7 +125,10 @@ public:
     void update(App& app, double dt) override {
         mod_store().may_install();
         store::Store& s = shop(app);
-        if (!asked_site_ && !s.loading()) asked_site_ = true, s.refresh(); // (the list kept shows meanwhile)
+        if (!asked_site_ && !s.loading()) {
+            asked_site_ = true;
+            if (!s.fresh()) s.refresh(); // (the list kept shows meanwhile)
+        }
         NativePage::ready(app);
         follow_jobs(app);
         if (serial_ != s.list_serial()) serial_ = s.list_serial(), pick(app, true);
@@ -247,6 +250,7 @@ private:
 
     void follow_jobs(App& app) {
         store::Store& s = shop(app);
+        std::vector<std::string> told;
         for (const store::Job& j : s.jobs()) {
             if (j.stage == Stage::Asking && !question_.open() && !field_.active()) {
                 std::vector<std::string> lines = {"This is in your mods folder already, and it did not come from this mod's page:"};
@@ -263,7 +267,9 @@ private:
             if (j.stage == Stage::Installed) say("Installed: " + j.mod.name + " " + j.mod.version);
             else if (j.stage == Stage::Failed) say(j.mod.name + ": " + j.error, true);
             else if (j.stage == Stage::Cancelled) say("Not installed: " + j.mod.name);
+            if (j.ended() && j.stage != Stage::Failed) told.push_back(j.mod.slug);
         }
+        for (const std::string& slug : told) s.forget(slug), stages_.erase(slug); // (a failure stays on the mod's card)
     }
     void install(App& app, const Mod& mod) {
         const auto start = [this, &app, mod] {
@@ -472,7 +478,6 @@ private:
             const int k = std::atoi(place.c_str() + 4), i = first_ * kColumns + k;
             if (i < 0 || i >= int(chosen_.size())) return;
             if (k == 0) cards_at_ = {at.x, at.y, at.w * 3.1f, at.h * 92 / 60 * kLines};
-            if (field_.active()) return;
             const Mod& m = shop(app).mods()[size_t(chosen_[size_t(i)])];
             bool missing = m.pictures == 0;
             if (missing || !wall_.draw(app, {m.id, 0}, at, PictureWall::Fit::Cover, &missing))
@@ -548,10 +553,8 @@ private:
         const int pictures = page.ready ? page.details.pictures : std::max(m.pictures, 0);
         if (pictures > 0) {
             picture_ = std::clamp(picture_, 1, pictures);
-            std::vector<std::string> names;
-            for (int i = 1; i <= pictures; ++i) names.push_back(std::to_string(i) + " of " + std::to_string(pictures));
-            PageRow& r = rows_.choice("Pictures", names, size_t(picture_ - 1), [this](size_t i) { picture_ = int(i) + 1; });
-            r.press = [this, pictures] { viewer_ = true, viewer_pictures_ = pictures; }, r.press_hint = "view";
+            PageRow& r = rows_.action("Pictures", std::to_string(picture_) + " of " + std::to_string(pictures), "view", [this, pictures] { viewer_ = true, viewer_pictures_ = pictures; });
+            if (pictures > 1) r.change = [this, pictures](int by) { picture_ = (picture_ - 1 + by + pictures) % pictures + 1; };
         }
         rows_.heading("About");
         const std::string author = !m.author.empty() ? m.author : page.details.author;

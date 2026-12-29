@@ -164,7 +164,7 @@ void Store::refresh() {
         return [this, answer] {
             loading_ = false, list_error_ = answer->error;
             ++list_serial_;
-            if (answer->error.empty()) take_list(std::move(answer->mods)), pages_.clear();
+            if (answer->error.empty()) take_list(std::move(answer->mods)), pages_.clear(), answered_ = std::max<u64>(SDL_GetTicks(), 1);
             else if (list_ != List::Ready) list_ = List::Failed;
             LOG_INFO("Mod store: %s", list_error_.empty() ? (std::to_string(mods_.size()) + " mods").c_str() : list_error_.c_str());
         };
@@ -192,6 +192,8 @@ void Store::open_saved(bool and_check) {
         };
     });
 }
+
+bool Store::fresh() const { return answered_ && SDL_GetTicks() - answered_ < 600'000; }
 
 const Mod* Store::find(const std::string& slug) const {
     const auto it = places_.find(slug);

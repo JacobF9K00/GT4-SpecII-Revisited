@@ -68,6 +68,7 @@ public:
     void open_saved(bool and_check); // the list kept from before, at once; and_check: the site asked when it is over 12 hours old
     List list() const { return list_; }
     bool loading() const { return loading_; }
+    bool fresh() const;             // the site answered in the last ten minutes
     const std::string& list_error() const { return list_error_; } // (kept beside an earlier list too)
     const std::vector<Mod>& mods() const { return mods_; }
     int list_serial() const { return list_serial_; }
@@ -110,6 +111,7 @@ private:
     std::vector<Mod> mods_;
     std::map<std::string, int, std::less<>> places_;
     int list_serial_ = 0;
+    u64 answered_ = 0; // SDL_GetTicks() of the site's last list, 0 none
     std::map<std::string, Page> pages_;
     struct Shelf {
         bool loading = true, missing = false, kept = false; // kept: missing for good
@@ -121,7 +123,7 @@ private:
     std::deque<Job> jobs_;
     std::map<std::string, std::shared_ptr<Pending>> pending_;
     // (last, so that their threads end first)
-    Worker lists_{1}, pictures_{3}, files_{1};
+    Worker lists_{2}, pictures_{3}, files_{1};
 };
 
 } // namespace gt4r::store

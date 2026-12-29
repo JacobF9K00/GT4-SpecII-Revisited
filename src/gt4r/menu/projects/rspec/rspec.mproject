@@ -2347,6 +2347,7 @@ Project {
 												RGBA {214 214 212 255}
 												RGBA {214 214 212 255}
 											}
+											wide_w digit {0.24}
 											geometry rectangle {0 0 160 21}
 										}
 										ColorFace {
@@ -2356,6 +2357,7 @@ Project {
 											}
 											visible_condition digit {2}
 											visible_compare digit {2}
+											wide_w digit {0.24}
 											geometry rectangle {0 0 160 21}
 										}
 										TextFace {
@@ -2385,6 +2387,7 @@ Project {
 												RGBA {214 214 212 255}
 												RGBA {214 214 212 255}
 											}
+											wide_w digit {0.36}
 											geometry rectangle {0 0 212 21}
 										}
 										ColorFace {
@@ -2394,6 +2397,7 @@ Project {
 											}
 											visible_condition digit {2}
 											visible_compare digit {2}
+											wide_w digit {0.36}
 											geometry rectangle {0 0 212 21}
 										}
 										TextFace {

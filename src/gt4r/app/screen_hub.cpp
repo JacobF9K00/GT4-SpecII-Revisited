@@ -199,7 +199,7 @@ private:
             {30, 0, "image/gtmode/home/diary.png", 48},    {28, 0, "image/option/Language.png"},       {9, 1, "image/gtmode/home/save.png", 49},
             {22, 1, "image/gtmode/home/status.png", 45},   {27, 1, "image/gtmode/home/garage.png", 48},    {25, 1, "image/gtmode/home/trade.png", 49},
             {20, 2, "image/gtmode/home/option.png", 48}, {8, 2, "image/option/JP/Controller.png"}, {21, 2, "image/gtmode/home/oil_icon.png", 26},
-            {34, 2, "image/gtmode/home/trade.png", 49}, {23, 2, "image/option/Unit.png"},
+            {34, 2, "image/gtmode/home/album.png"}, {23, 2, "image/option/Unit.png"},
         };
         const DiscInfo& d = app.disc()->info();
         menu::LobbyView v;
@@ -298,7 +298,7 @@ private:
             items_.push_back({"Settings", "", "Display, sound, both players' controls, views and replays, the disc and the save folder.", 20});
             items_.push_back({"Controls", app.touch_ui() && app.input().device_name(0) == "Keyboard" ? std::string("Touch screen") : app.input().device_name(0), "Which controller drives, the race controls and your own bindings, steering, rumble, triggers and a wheel's force feedback.", 8});
             items_.push_back({"Mods", app.vfs()->mods().empty() ? std::string() : std::to_string(app.vfs()->mods().size()), "Install mods and texture packs, and choose which are used.", 21});
-            items_.push_back({"Mod store", store_note_, "Cars, courses, texture packs and more by other players, from gtmods.site: look through them, install them and keep them up to date.", 34});
+            items_.push_back({"Mod store", store_note_, "Find, install and update other players' cars, courses and texture packs.", 34});
             items_.push_back({"Car database", "", "Every car of the disc: its specifications, power and torque, the tune shops' parts and the events it may enter.", 27});
             items_.push_back({"Save editor", "", "Change a saved game: credits, the garage, licenses, events and more. The save as it was is kept.", 22});
             items_.push_back({"Discs...", "", "Your disc library: switch to another disc, or add one.", 25});
